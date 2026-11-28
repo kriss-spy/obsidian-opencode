@@ -95,6 +95,24 @@ describe("OpenCode plugin in a fresh vault", function () {
 		]));
 	});
 
+	it("[smoke] applies the canvas font guard before the terminal renderers run", async function () {
+		const result = await browser.execute(() => {
+			const descriptor = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "font");
+			const marked = descriptor?.set as unknown as
+				| { __opencodeCanvasFontTrimOriginal?: PropertyDescriptor }
+				| undefined;
+			const context = document.createElement("canvas").getContext("2d");
+			if (!context) return null;
+			context.font = "10px monospace";
+			context.font = " normal 12px monospace";
+			return { patched: Boolean(marked?.__opencodeCanvasFontTrimOriginal), font: context.font };
+		});
+		expect(result).not.toBeNull();
+		expect(result?.patched).toBe(true);
+		expect(result?.font).not.toBe("10px monospace");
+		expect(result?.font).toContain("12px");
+	});
+
 	it("[smoke] closes the terminal with the Close terminal command", async function () {
 		await browser.executeObsidianCommand("opencode:open-terminal");
 		try {
