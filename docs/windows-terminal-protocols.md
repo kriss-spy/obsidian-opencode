@@ -32,3 +32,22 @@ Run the focused app regression with `npm run test:obsidian -- --spec test/specs/
 ## Limits
 
 Native ARM64, older Windows versions, and Linux/macOS app runs require CI/manual verification. Packaged native assets increase the plugin bundle from about 1.6 MB to about 4.2 MB. WezTerm was not changed or diagnosed as using this exact backend. This branch does not publish a release or install into cloudnotes.
+
+## Regression coverage follow-up (2026-11-29)
+
+The current `dev` base already contains the packaged node-pty fix from PR #84. The backend comparison and native Windows results above are historical evidence from that change. This follow-up keeps that backend and the existing input guards. It does not establish a new Windows result.
+
+Two gaps remained in the deterministic peer. It queried device attributes but never requested pixel dimensions. It also reported a successful click after a mouse release without checking for a matching press. The new pipe-driven peer tests failed against that fixture before it was changed. These tests check the fixture contract; they do not exercise ConPTY or reproduce the user's live session.
+
+The peer now requests window and cell pixel dimensions as well as device attributes. It emits its test image only after receiving positive dimensions and SIXEL support. Its input parser handles fragmented sequences and requires matching press/release coordinates. Missing dimensions and device attributes without SIXEL have explicit negative tests.
+
+The app spec now runs on all supported desktop platforms. On Windows it retains the `.cmd` peer and production ConPTY path. On Linux/macOS it uses the same peer through the existing Unix PTY path. A non-Windows pass checks the shared xterm image decoder and actual pointer delivery, including Skills, Select model and Sessions. It cannot verify Windows transport or its platform-specific input guards.
+
+The spec saves the environment, negotiated dimensions, a version 1 Skills buffer capture, results for all 512 decoded pixel comparisons, and a screenshot after each picker selection. Evidence goes under `test-results/obsidian/windows-protocols/` on Windows or `<platform>-protocols/` elsewhere. The retained Windows baseline fixture predates these peer enhancements; its original provenance remains unchanged.
+
+Local verification used Fedora 44 x64, kernel `7.2.15-200.fc44.x86_64`, runner Node `24.4.0`, Obsidian app/installer `1.15.1`, Electron `43.8.9`, Chromium `150.0.7871.250`, and Electron Node `24.22.1`. The plugin version was `2.4.1`, with xterm `5.5.0` and image addon `0.9.0`. The peer was the deterministic fixture, not OpenCode; no new OpenCode version was tested.
+
+- `npm run verify` passed: 407 Vitest tests passed, six native Windows tests skipped, 23 CI contracts passed, review regression checks passed, and source review reported zero errors. Its one warning concerns existing sentence-case text in `src/main.ts:329`.
+- The focused WDIO spec passed on Linux: SIXEL true, window dimensions 912 × 280 pixels, cell dimensions 19 × 8 pixels, zero mismatches across 512 image pixels, and all three picker clicks accepted. The screenshots show the small red-to-blue test image and the accepted picker labels. These results concern decoded image data and fixture clicks, not the user's image or real Skills entries.
+- GUI runs used `/tmp/obsidian-opencode-real-app.lock`. The first launcher attempt stalled before running the spec. A local config then selected the cached version metadata and matching Electron ChromeDriver. It retained the repository's copied vault and fresh profile. Logs and that local config are under `test-results/issue83/`; the app evidence is under `test-results/obsidian/linux-protocols/`.
+- Native Windows, macOS, ARM64, the real OpenCode lifecycle, real-vault behavior, manual picker/theme checks, and WezTerm were not tested in this follow-up. The repository has Windows CI jobs, but this local run did not dispatch them. No live vault or installed plugin was changed. Issue #83 remains open.
