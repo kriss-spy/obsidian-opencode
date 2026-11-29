@@ -20,3 +20,21 @@ This format captures text layout, not colors, images, or a screenshot. Keep scre
 
 `terminal-buffer-example.json` is a format example transcribed from the existing issue #68 screenshot fixture (`user-input-http.ts`).
 It is not a live buffer capture or proof that the original report is fixed. Its test demonstrates replay through the link provider.
+
+## Issue #93: Flatpak external editor resize
+
+`issue-93-flatpak-editor-before.json` was captured from the affected CloudNotes
+terminal on 2026-11-29 with `captureTerminalBuffer`, through Obsidian's CLI.
+The terminal was running `/usr/bin/nvim` through OpenCode in Flatpak Obsidian.
+Plugin and OpenCode versions were 2.4.1 on Fedora 44 x64.
+Obsidian was 1.15.1 with installer 1.15.0.
+After maximizing, xterm and `stty` reported 99 columns and 49 rows.
+Neovim's RPC endpoint reported 50 columns and 49 rows.
+The capture contains the disposable `hello` draft; no vault note content is included.
+
+The screenshot supplied with the report shows the editor occupying only part
+of the maximized terminal. The buffer alone does not encode background colors
+or Neovim's internal dimensions. The resize integration test in
+`src/modules/ptySession.test.ts` uses this capture's target dimensions and a real
+PTY with a detached editor child. It failed before the supervisor change because
+the editor never received the resize signal. It now checks both resize and restore.

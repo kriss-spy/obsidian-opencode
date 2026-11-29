@@ -24504,11 +24504,17 @@ shift
 "$@" 0<&0 &
 pid=$!
 last=""
+forward_resize() {
+  kill -WINCH "$1" 2>/dev/null
+  for child in $(ps -o pid= --ppid "$1" 2>/dev/null); do
+    forward_resize "$child"
+  done
+}
 trap 'kill -TERM "$pid" 2>/dev/null; exit 0' TERM INT HUP
 while kill -0 "$pid" 2>/dev/null; do
   cur=$(stty size 2>/dev/null)
   if [ -n "$cur" ] && [ "$cur" != "$last" ]; then
-    kill -WINCH "$pid" 2>/dev/null
+    forward_resize "$pid"
     last="$cur"
   fi
   sleep 0.3

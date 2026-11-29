@@ -7,6 +7,7 @@ import { EventEmitter } from "events";
 import type { Terminal } from "@xterm/xterm";
 import { PtySession, stripWindowsConPtyProbeArtifact } from "./ptySession";
 import { isAbsoluteExecutablePath } from "../utils/opencodeExecutable";
+import * as flatpakEditorBuffer from "../../test/fixtures/issue-93-flatpak-editor-before.json";
 
 
 vi.mock("obsidian", () => ({
@@ -236,6 +237,74 @@ describe("PtySession", () => {
 			platform.mockRestore();
 		}
 	});
+
+	it.skipIf(process.platform !== "linux")("forwards Flatpak resizes to an editor descendant without a controlling terminal", async () => {
+		vi.stubEnv("FLATPAK_ID", "md.obsidian.Obsidian");
+		const child = createProcess();
+		vi.mocked(spawn).mockReturnValue(child as unknown as ChildProcess);
+		try {
+			new PtySession().spawn(
+				{ rows: 24, cols: 50, write: vi.fn(), writeln: vi.fn() } as unknown as Terminal,
+				{ opencodePath: "opencode", cwd: "/tmp", args: [] }
+			);
+			const args = vi.mocked(spawn).mock.calls[0][1];
+			const wrapper = args[args.indexOf("sh") + 2];
+			const actual = await vi.importActual<typeof import("child_process")>("child_process");
+			const harness = `
+import fcntl, json, os, pty, selectors, signal, struct, subprocess, sys, termios, time
+editor_code = '''
+import fcntl, json, signal, struct, sys, termios, time
+def report(*args):
+    rows, cols, _, _ = struct.unpack("HHHH", fcntl.ioctl(0, termios.TIOCGWINSZ, bytes(8)))
+    print(json.dumps({"rows": rows, "cols": cols}), flush=True)
+signal.signal(signal.SIGWINCH, report)
+report()
+while True: time.sleep(0.05)
+'''
+app_code = '''
+import signal, subprocess, sys, time
+child = subprocess.Popen([sys.executable, "-c", sys.argv[1]], start_new_session=True)
+def stop(*args):
+    child.terminate()
+    child.wait(timeout=3)
+    sys.exit(0)
+signal.signal(signal.SIGTERM, stop)
+while True: time.sleep(0.05)
+'''
+master, slave = pty.openpty()
+fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 50, 0, 0))
+wrapper = subprocess.Popen(["sh", "-c", sys.argv[1], "wrapper", "isolated-test", sys.executable, "-c", app_code, editor_code],
+    stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+selector = selectors.DefaultSelector()
+selector.register(wrapper.stdout, selectors.EVENT_READ)
+def read_size():
+    if not selector.select(3): return None
+    return json.loads(wrapper.stdout.readline())
+try:
+    initial = read_size()
+    # Let the wrapper observe the initial size before the resize under test.
+    time.sleep(0.4)
+    while selector.select(0): wrapper.stdout.readline()
+    target = json.loads(sys.argv[2])
+    fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", target["rows"], target["cols"], 0, 0))
+    resized = read_size()
+    fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 50, 0, 0))
+    restored = read_size()
+    print(json.dumps({"initial": initial, "resized": resized, "restored": restored}))
+finally:
+    wrapper.terminate()
+    wrapper.wait(timeout=5)
+    selector.close()
+    os.close(master)
+    os.close(slave)
+`;
+			const target = { rows: flatpakEditorBuffer.rows, cols: flatpakEditorBuffer.cols };
+			const output = actual.execFileSync("python3", ["-c", harness, wrapper, JSON.stringify(target)], { encoding: "utf8", timeout: 12_000 });
+			expect(JSON.parse(output)).toEqual({ initial: { rows: 24, cols: 50 }, resized: target, restored: { rows: 24, cols: 50 } });
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	}, 15_000);
 
 	it.skipIf(process.platform === "win32")("buffers incomplete Unix resize records and ignores malformed complete records", async () => {
 		const platform = vi.spyOn(process, "platform", "get").mockReturnValue("linux");

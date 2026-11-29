@@ -25,7 +25,9 @@ export function stripWindowsConPtyProbeArtifact(output: string): string {
 // TIOCSWINSZ (the winsize itself propagates, the signal does not). The TUI
 // then keeps drawing at its startup size and overlaps itself on every
 // terminal resize. This host-side supervisor polls the PTY winsize and
-// forwards SIGWINCH explicitly. It also tears the app down when the plugin
+// forwards SIGWINCH explicitly, including to external editor descendants.
+// Those children may start their own sessions, so signaling only the app PID
+// or its process group does not reach them. It also tears the app down when the plugin
 // kills the proxy, since nothing else carries the signal across the portal
 // boundary. Must not contain single quotes (it is passed as one argv element
 // to `sh -c`).
@@ -35,11 +37,17 @@ shift
 "$@" 0<&0 &
 pid=$!
 last=""
+forward_resize() {
+  kill -WINCH "$1" 2>/dev/null
+  for child in $(ps -o pid= --ppid "$1" 2>/dev/null); do
+    forward_resize "$child"
+  done
+}
 trap 'kill -TERM "$pid" 2>/dev/null; exit 0' TERM INT HUP
 while kill -0 "$pid" 2>/dev/null; do
   cur=$(stty size 2>/dev/null)
   if [ -n "$cur" ] && [ "$cur" != "$last" ]; then
-    kill -WINCH "$pid" 2>/dev/null
+    forward_resize "$pid"
     last="$cur"
   fi
   sleep 0.3
