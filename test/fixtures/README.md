@@ -38,3 +38,36 @@ or Neovim's internal dimensions. The resize integration test in
 `src/modules/ptySession.test.ts` uses this capture's target dimensions and a real
 PTY with a detached editor child. It failed before the supervisor change because
 the editor never received the resize signal. It now checks both resize and restore.
+
+## Issue #81: live FishSlop link captures
+
+`issue-81-fishslop-wrapped-urls.json` and `issue-81-fishslop-note.json` were
+captured from the affected CloudNotes OpenCode terminal on 2026-11-29.
+Both use the unmodified `captureTerminalBuffer` output, including wide cells,
+trailing spaces, scrollbar marks, dimensions and native wrap flags.
+The second capture followed scrolling down within the same session.
+
+Environment: Fedora 44 x64, Flatpak Obsidian 1.15.1 (installer 1.15.0),
+plugin 2.4.1 and OpenCode 2.4.1. The terminal was 53 columns by 49 rows.
+
+The first capture displays four public X URLs across hard TUI row breaks.
+Their numeric IDs precede prose on the final row. The original provider
+returned `https://x` or a truncated `/status/` target instead of the full URL.
+The second capture displays `FishSlop.md` with a destination containing `%20`.
+The target note exists at the corresponding path containing a space.
+The original provider found no link on any of its three destination rows.
+Replay tests failed for both captures before the fixes.
+
+The reporter used an ordinary click for the FishSlop browser error.
+Ordinary clicks belong to OpenCode while mouse reporting is active.
+The app regression separately verifies Cmd/Ctrl+click note navigation.
+
+Version 1 captures do not retain character underline attributes or OSC 8 IDs.
+A separate live probe found no OSC 8 IDs in the URL frame. It did find
+OpenCode-emitted underline attributes on the labels and URL text.
+The tests cover plugin target reconstruction and hover overlays. They do not
+establish that every OpenCode-rendered underline defect or the older
+scrolling-dependent note-path report is fixed.
+The source-links screenshot also has a transcription-based test for the
+YouTube and Columbia URLs before Chinese prose. It is not a live capture of
+that separate terminal window.

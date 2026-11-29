@@ -10,6 +10,8 @@ import sidebarOutputNotes from "../../test/fixtures/sidebar-output-notes";
 import tableHttpLinks from "../../test/fixtures/table-http-links";
 import userInputHttp, { resizedUserInputHttp, wrappedBlockUserInputHttp, sidebarUserInputHttp } from "../../test/fixtures/user-input-http";
 import * as terminalBufferExample from "../../test/fixtures/terminal-buffer-example.json";
+import * as fishSlopBuffer from "../../test/fixtures/issue-81-fishslop-wrapped-urls.json";
+import * as fishSlopNoteBuffer from "../../test/fixtures/issue-81-fishslop-note.json";
 import { currentOsc8Link } from "./xtermOsc8";
 import { findTerminalLinks, resolveExternalNoteTarget, resolveNoteTarget, safeWebUrl, TerminalLinks, TerminalLinkOptions } from "./terminalLinks";
 
@@ -55,6 +57,29 @@ function links(provider: TerminalLinks, y = 1): ILink[] {
 }
 
 describe("terminal link parsing and containment", () => {
+	it("resolves a percent-encoded Markdown destination to its indexed vault note", async () => {
+		const target = "study/AI/DL/LLM/model comparison/benchmarks/misce/FishSlop.md";
+		const encoded = target.replace(" ", "%20");
+		const config = options({ hasNote: value => value === target });
+		expect(findTerminalLinks(`[FishSlop.md](${encoded})`, config).map(link => link.note?.path)).toEqual([target]);
+		const provider = new TerminalLinks(terminal([{ chars: Array.from(encoded) }]), config);
+		await provider.activate(encoded, event({ ctrlKey: true }));
+		expect(config.openNote).toHaveBeenCalledWith(expect.objectContaining({ path: target }), expect.anything());
+		provider.dispose();
+	});
+	it("prefers literal percent filenames and rejects decoded traversal, schemes and malformed escapes", async () => {
+		const config = options({ hasNote: value => ["Notes/a%20b.md", "Notes/a b.md", "Other.md"].includes(value) });
+		expect(findTerminalLinks("[note](Notes/a%20b.md)", config).map(link => link.note?.path)).toEqual(["Notes/a%20b.md"]);
+		const invalid = ["%2e%2e/Other.md", "%2foutside/Other.md", "file%3a%2f%2f%2fvault/Other.md", "Notes/%ZZ.md", "Notes/%00.md"];
+		const provider = new TerminalLinks(terminal([{ chars: [" "] }]), config);
+		for (const value of invalid) {
+			expect(findTerminalLinks(`[note](${value})`, config)).toEqual([]);
+			await provider.activate(value, event({ ctrlKey: true }));
+		}
+		expect(config.openNote).not.toHaveBeenCalled();
+		expect(config.openExternal).not.toHaveBeenCalled();
+		provider.dispose();
+	});
 	it("rejects every C0 control and DEL in URLs and note paths", () => {
 		for (const code of [...Array.from({ length: 32 }, (_, index) => index), 127]) {
 			const control = String.fromCharCode(code);
@@ -134,6 +159,66 @@ describe("terminal link parsing and containment", () => {
 });
 
 describe("public xterm provider and activation", () => {
+	it("keeps wrapped source URLs complete before Chinese prose", () => {
+		// Transcribed from the source-links screenshot, not a live cell capture.
+		const term = terminal([
+			"    来源：毕导原视频 (https://www.youtube.com/",
+			"    watch?v=wS54Gsq_4sE). 哥伦比亚大学更新理论",
+			"    讲义 (https://columbia.edu/~ks20/",
+			"    stochastic-I/stochastic-I-RRT.pdf). 检索日期：",
+		].map(text => ({ chars: Array.from(text) })));
+		Object.assign(term.modes, { mouseTrackingMode: "any" });
+		const provider = new TerminalLinks(term, options());
+		for (const y of [1, 2]) expect(links(provider, y).map(link => link.text)).toEqual(["https://www.youtube.com/watch?v=wS54Gsq_4sE"]);
+		for (const y of [3, 4]) expect(links(provider, y).map(link => link.text)).toEqual(["https://columbia.edu/~ks20/stochastic-I/stochastic-I-RRT.pdf"]);
+		provider.dispose();
+	});
+	it("replays the percent-encoded note destination from the live FishSlop buffer", () => {
+		const note = "study/AI/DL/LLM/model comparison/benchmarks/misce/FishSlop.md";
+		const term = terminal(fishSlopNoteBuffer.lines.map(line => ({
+			chars: line.cells.map(cell => cell[0] as string),
+			widths: line.cells.map(cell => cell[1] as number), wrapped: line.isWrapped,
+		})));
+		Object.assign(term, { cols: fishSlopNoteBuffer.cols, rows: fishSlopNoteBuffer.rows });
+		Object.assign(term.modes, { mouseTrackingMode: fishSlopNoteBuffer.mouseTrackingMode });
+		const provider = new TerminalLinks(term, options({ hasNote: value => value === note }));
+		const fragments: string[] = [];
+		for (const y of [24, 25, 26]) {
+			const found = links(provider, y);
+			expect(found.map(link => link.text)).toEqual([note.replace(" ", "%20")]);
+			expect(found[0].range.start.y).toBe(y);
+			expect(found[0].range.end.y).toBe(y);
+			fragments.push(fishSlopNoteBuffer.lines[y - 1].cells.slice(found[0].range.start.x - 1, found[0].range.end.x).map(cell => cell[0]).join(""));
+		}
+		expect(fragments.join("")).toBe(note.replace(" ", "%20"));
+		provider.dispose();
+	});
+	it("replays complete URL targets from the live FishSlop buffer including IDs before prose", () => {
+		const term = terminal(fishSlopBuffer.lines.map(line => ({
+			chars: line.cells.map(cell => cell[0] as string),
+			widths: line.cells.map(cell => cell[1] as number), wrapped: line.isWrapped,
+		})));
+		Object.assign(term, { cols: fishSlopBuffer.cols, rows: fishSlopBuffer.rows });
+		Object.assign(term.modes, { mouseTrackingMode: fishSlopBuffer.mouseTrackingMode });
+		const provider = new TerminalLinks(term, options());
+		for (const [rows, url] of [
+			[[13, 14], "https://x.com/theo/status/2095599934766764338"],
+			[[15, 16], "https://x.com/theo/status/2095751225283350624"],
+			[[24, 25], "https://x.com/theo/status/2119926277801144695"],
+			[[26, 27], "https://x.com/theo/status/2119948914023653845"],
+		] as const) {
+			const fragments: string[] = [];
+			for (const y of rows) {
+				const found = links(provider, y);
+				expect(found.map(link => link.text)).toEqual([url]);
+				expect(found[0].range.start.y).toBe(y);
+				expect(found[0].range.end.y).toBe(y);
+				fragments.push(fishSlopBuffer.lines[y - 1].cells.slice(found[0].range.start.x - 1, found[0].range.end.x).map(cell => cell[0]).join(""));
+			}
+			expect(fragments.join("")).toBe(url);
+		}
+		provider.dispose();
+	});
 	it("replays saved buffer cells and dimensions through the link provider", () => {
 		const fixture = terminalBufferExample;
 		const term = terminal(fixture.lines.map(line => ({

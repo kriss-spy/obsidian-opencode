@@ -102,12 +102,26 @@ type NoteLinkOptions = Pick<TerminalLinkOptions, "vaultRoot" | "hasNote" | "wslD
 
 interface TextMatch { start: number; end: number; text: string; note?: NoteTarget }
 
+function indexedNote(text: string, options: NoteLinkOptions): NoteTarget | null {
+	const literal = resolveNoteTarget(text, options.vaultRoot, options.wslDistro);
+	if (literal && options.hasNote(literal.path)) return literal;
+	// Markdown destinations can encode spaces and Unicode. Preserve actual
+	// percent-containing filenames first, decode once, and recheck containment.
+	if (!text.includes("%")) return null;
+	try {
+		const decoded = resolveNoteTarget(decodeURIComponent(text), options.vaultRoot, options.wslDistro);
+		return decoded && options.hasNote(decoded.path) ? decoded : null;
+	} catch {
+		return null;
+	}
+}
+
 function matchingNote(text: string, options: NoteLinkOptions,
 	cache?: Map<string, NoteTarget | null>): NoteTarget | null {
 	const cached = cache?.get(text);
 	if (cached !== undefined) return cached;
-	const target = resolveNoteTarget(text, options.vaultRoot, options.wslDistro);
-	const note = target && options.hasNote(target.path) ? target
+	const target = indexedNote(text, options);
+	const note = target ? target
 		: options.allowExternalNotes ? resolveExternalNoteTarget(text, options.vaultRoot, options.wslDistro) : null;
 	cache?.set(text, note);
 	return note;
@@ -446,6 +460,7 @@ function wrappedWebLines(terminal: Terminal, y: number, read: LineReader): LinkL
 		if (!indent) continue;
 		const start = /https?:\/\/[^\s<>"'`]*$/i.exec(content(initial.text));
 		if (!start || start.index < indent) continue;
+		const opening = initial.text[start.index - 1];
 		let line: LogicalLine = { text: start[0], starts: initial.starts.slice(start.index, start.index + start[0].length), ends: initial.ends.slice(start.index, start.index + start[0].length) };
 		const sources = [{ y: first, text: initial.text }];
 		let row = initial.ends[initial.ends.length - 1].y + 1;
@@ -465,15 +480,17 @@ function wrappedWebLines(terminal: Terminal, y: number, read: LineReader): LinkL
 			const token = /^[^\s<>"'`]+/.exec(text.slice(offset))?.[0];
 			if (!token || /^(?:[-*•]|[a-z][a-z\d+.-]*:\/\/)/i.test(token)) break;
 			const remainder = text.slice(offset + token.length).replace(/^["'`\])},;.!?]+/, "").trim();
+			const pathId = /^\d+[.,!?:;\])}]*$/.test(token) &&
+				/^https?:\/\/[^/?#]+\/[^?#]+\/$/i.test(line.text);
 			// A wrapped URL can finish before another URL or comma/semicolon-
 			// separated prose on the same row (notably in the input box).
 			// Keep rejecting ordinary multi-word prose as a continuation.
-			if (remainder && !/[,;]$/.test(token) && !/^https?:\/\//i.test(remainder)) break;
+			const closesDestination = opening === "(" ? /\)[.,!?:;]*$/.test(token)
+				: opening === "[" ? /\][.,!?:;]*$/.test(token) : pathId && /[\])}][.,!?:;]*$/.test(token);
+			if (remainder && !closesDestination && !/[,;]$/.test(token) && !/^https?:\/\//i.test(remainder)) break;
 			// TUI wrapping can break before a numeric resource ID even when it
 			// would fit in the remaining cells. A non-root slash path plus an
 			// all-digit continuation is stronger evidence than available width.
-			const pathId = /^\d+[.,!?:;\])}]*$/.test(token) &&
-				/^https?:\/\/[^/?#]+\/[^?#]+\/$/i.test(line.text);
 			if (terminal.cols - end.x > 6 && token.length <= terminal.cols - end.x - 4 && !pathId) break;
 			if (row >= first + 32 || line.text.length + token.length > 4096) { bounded = false; break; }
 			line = { text: line.text + token,
@@ -720,8 +737,8 @@ export class TerminalLinks implements ILinkProvider {
 				await this.options.openNote({ ...external, path: file }, event);
 				return;
 			}
-			const note = resolveNoteTarget(text, this.options.vaultRoot, this.options.wslDistro);
-			if (!note || !this.options.hasNote(note.path)) return;
+			const note = indexedNote(text, this.options);
+			if (!note) return;
 			const realpath = this.options.realpath ?? fs.realpath;
 			const api = pathApi(this.options.vaultRoot);
 			const [root, file] = await Promise.all([

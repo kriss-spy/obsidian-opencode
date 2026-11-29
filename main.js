@@ -20387,11 +20387,22 @@ function resolveExternalNoteTarget(text, root, distro) {
   if (!api.isAbsolute(target.path) || containedRelative(root, target.path)) return null;
   return { ...target, path: api.normalize(target.path), external: true };
 }
+function indexedNote(text, options) {
+  const literal = resolveNoteTarget(text, options.vaultRoot, options.wslDistro);
+  if (literal && options.hasNote(literal.path)) return literal;
+  if (!text.includes("%")) return null;
+  try {
+    const decoded = resolveNoteTarget(decodeURIComponent(text), options.vaultRoot, options.wslDistro);
+    return decoded && options.hasNote(decoded.path) ? decoded : null;
+  } catch (e) {
+    return null;
+  }
+}
 function matchingNote(text, options, cache) {
   const cached = cache == null ? void 0 : cache.get(text);
   if (cached !== void 0) return cached;
-  const target = resolveNoteTarget(text, options.vaultRoot, options.wslDistro);
-  const note = target && options.hasNote(target.path) ? target : options.allowExternalNotes ? resolveExternalNoteTarget(text, options.vaultRoot, options.wslDistro) : null;
+  const target = indexedNote(text, options);
+  const note = target ? target : options.allowExternalNotes ? resolveExternalNoteTarget(text, options.vaultRoot, options.wslDistro) : null;
   cache == null ? void 0 : cache.set(text, note);
   return note;
 }
@@ -20713,6 +20724,7 @@ function wrappedWebLines(terminal, y, read) {
     if (!indent) continue;
     const start = /https?:\/\/[^\s<>"'`]*$/i.exec(content(initial.text));
     if (!start || start.index < indent) continue;
+    const opening = initial.text[start.index - 1];
     let line = { text: start[0], starts: initial.starts.slice(start.index, start.index + start[0].length), ends: initial.ends.slice(start.index, start.index + start[0].length) };
     const sources = [{ y: first, text: initial.text }];
     let row = initial.ends[initial.ends.length - 1].y + 1;
@@ -20730,8 +20742,9 @@ function wrappedWebLines(terminal, y, read) {
       const token = (_e = /^[^\s<>"'`]+/.exec(text.slice(offset))) == null ? void 0 : _e[0];
       if (!token || /^(?:[-*•]|[a-z][a-z\d+.-]*:\/\/)/i.test(token)) break;
       const remainder = text.slice(offset + token.length).replace(/^["'`\])},;.!?]+/, "").trim();
-      if (remainder && !/[,;]$/.test(token) && !/^https?:\/\//i.test(remainder)) break;
       const pathId = /^\d+[.,!?:;\])}]*$/.test(token) && /^https?:\/\/[^/?#]+\/[^?#]+\/$/i.test(line.text);
+      const closesDestination = opening === "(" ? /\)[.,!?:;]*$/.test(token) : opening === "[" ? /\][.,!?:;]*$/.test(token) : pathId && /[\])}][.,!?:;]*$/.test(token);
+      if (remainder && !closesDestination && !/[,;]$/.test(token) && !/^https?:\/\//i.test(remainder)) break;
       if (terminal.cols - end.x > 6 && token.length <= terminal.cols - end.x - 4 && !pathId) break;
       if (row >= first + 32 || line.text.length + token.length > 4096) {
         bounded = false;
@@ -21005,8 +21018,8 @@ var TerminalLinks = class {
         await this.options.openNote({ ...external, path: file2 }, event);
         return;
       }
-      const note = resolveNoteTarget(text, this.options.vaultRoot, this.options.wslDistro);
-      if (!note || !this.options.hasNote(note.path)) return;
+      const note = indexedNote(text, this.options);
+      if (!note) return;
       const realpath = (_f = this.options.realpath) != null ? _f : import_node_fs.promises.realpath;
       const api = pathApi(this.options.vaultRoot);
       const [root, file] = await Promise.all([

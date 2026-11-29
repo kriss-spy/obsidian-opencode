@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { browser, expect } from "@wdio/globals";
@@ -9,6 +9,8 @@ import sidebarTableHttp from "../fixtures/sidebar-table-http";
 import sidebarOutputNotes from "../fixtures/sidebar-output-notes";
 import tableHttpLinks from "../fixtures/table-http-links";
 import userInputHttp, { resizedUserInputHttp, wrappedBlockUserInputHttp, sidebarUserInputHttp } from "../fixtures/user-input-http";
+import * as fishSlopBuffer from "../fixtures/issue-81-fishslop-wrapped-urls.json";
+import * as fishSlopNoteBuffer from "../fixtures/issue-81-fishslop-note.json";
 
 const notePath = "Terminal links/中文 My note.md";
 const mixedFragments = [
@@ -224,6 +226,74 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 			const folder = app.vault.getAbstractFileByPath("Terminal links");
 			if (folder) await app.vault.delete(folder, true);
 		});
+	});
+
+	for (const kind of ["URLs", "encoded note"] as const) it(`replays live CloudNotes ${kind} with complete hover ranges (#81)`, async function () {
+		const fixture = kind === "URLs" ? fishSlopBuffer : fishSlopNoteBuffer;
+		const note = "study/AI/DL/LLM/model comparison/benchmarks/misce/FishSlop.md";
+		const original = await browser.execute(async (cols: number, note: string) => {
+			const app = (window as any).app;
+			const parts = note.split("/");
+			for (let i = 1; i < parts.length; i++) {
+				const folder = parts.slice(0, i).join("/");
+				if (!app.vault.getAbstractFileByPath(folder)) await app.vault.createFolder(folder);
+			}
+			if (!app.vault.getAbstractFileByPath(note)) await app.vault.create(note, "# FishSlop\n");
+			const view = app.workspace.getLeavesOfType("opencode-terminal")[0].view;
+			const parent = view.terminal.element.parentElement;
+			const original = { width: parent.style.width, font: view.terminal.options.fontSize };
+			view.terminal.options.fontSize = 8;
+			view.fitAddon.fit();
+			for (let attempt = 0; attempt < 4; attempt++) {
+				const rect = view.terminal.element.querySelector(".xterm-screen").getBoundingClientRect();
+				parent.style.width = `${parent.getBoundingClientRect().width + (cols + 0.5 - view.terminal.cols) * rect.width / view.terminal.cols}px`;
+				view.fitAddon.fit();
+				if (view.terminal.cols === cols) break;
+			}
+			view.fitAddon.fit();
+			(window as any).__terminalLinkExternal = [];
+			(window as any).__terminalLinkInput = [];
+			return original;
+		}, fixture.cols, note);
+		try {
+			await render(fixture.lines.map(line => line.text).join("\r\n"), true);
+			expect(await browser.execute(() => (window as any).app.workspace.getLeavesOfType("opencode-terminal")[0].view.terminal.cols)).toBe(fixture.cols);
+			const targets = kind === "URLs" ? [
+				"https://x.com/theo/status/2095599934766764338",
+				"https://x.com/theo/status/2095751225283350624",
+				"https://x.com/theo/status/2119926277801144695",
+				"https://x.com/theo/status/2119948914023653845",
+			] : [note.replace(" ", "%20")];
+			for (const target of targets) {
+				const point = await linkPoint(target);
+				await browser.action("pointer").move({ x: 10, y: 10, origin: "viewport" }).perform();
+				await browser.action("pointer").move({ x: point.x, y: point.y, origin: "viewport" }).perform();
+				await browser.waitUntil(() => browser.execute((target: string, count: number) => {
+					const view = (window as any).app.workspace.getLeavesOfType("opencode-terminal")[0].view;
+					return view.terminalLinks.hovered?.text === target && document.querySelectorAll(".opencode-terminal-link-underline").length === count;
+				}, target, kind === "URLs" ? 2 : 3));
+				if (kind === "URLs") {
+					await clickLink(target, true);
+					await clickLink(target, true, true);
+				} else {
+					await clickLink(target, false);
+					expect(await browser.execute(() => (window as any).app.workspace.getActiveFile()?.path)).not.toBe(note);
+					await clickLink(target, true, true);
+					await waitActivation(() => browser.execute((note: string) => (window as any).app.workspace.getActiveFile()?.path === note, note));
+				}
+			}
+			expect(await externalCalls()).toEqual(kind === "URLs" ? targets.flatMap(target => [target, target]) : []);
+			const evidence = path.resolve("test-results/issue81");
+			mkdirSync(evidence, { recursive: true });
+			await browser.saveScreenshot(path.join(evidence, kind === "URLs" ? "captured-urls.png" : "encoded-note-opened.png"));
+		} finally {
+			await browser.execute((original: { width: string; font: number }) => {
+				const view = (window as any).app.workspace.getLeavesOfType("opencode-terminal")[0].view;
+				view.terminal.options.fontSize = original.font;
+				view.terminal.element.parentElement.style.width = original.width;
+				view.fitAddon.fit();
+			}, original);
+		}
 	});
 
 	for (const fixture of [userInputHttp, resizedUserInputHttp, wrappedBlockUserInputHttp, sidebarUserInputHttp]) it(`opens all three wrapped user-input URLs at ${fixture.cols} columns (#68)`, async function () {
