@@ -266,9 +266,16 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 			] : [note.replace(" ", "%20")];
 			for (const target of targets) {
 				const point = await linkPoint(target);
-				await browser.action("pointer").move({ x: 10, y: 10, origin: "viewport" }).perform();
+				// Cross a different buffer row to invalidate xterm's same-row
+				// hover cache, as the ordinary click helper does below.
+				const neutral = await browser.execute(() => {
+					const terminal = (window as any).app.workspace.getLeavesOfType("opencode-terminal")[0].view.terminal;
+					const rect = terminal.element.querySelector(".xterm-screen").getBoundingClientRect();
+					return { x: Math.round(rect.left + rect.width / terminal.cols / 2), y: Math.round(rect.top + rect.height / terminal.rows / 2) };
+				});
+				await browser.action("pointer").move({ ...neutral, origin: "viewport" }).perform();
 				await browser.action("pointer").move({ x: point.x, y: point.y, origin: "viewport" }).perform();
-				await browser.waitUntil(() => browser.execute((target: string, count: number) => {
+				await waitActivation(() => browser.execute((target: string, count: number) => {
 					const view = (window as any).app.workspace.getLeavesOfType("opencode-terminal")[0].view;
 					return view.terminalLinks.hovered?.text === target && document.querySelectorAll(".opencode-terminal-link-underline").length === count;
 				}, target, kind === "URLs" ? 2 : 3));
