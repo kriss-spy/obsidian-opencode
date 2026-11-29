@@ -24742,7 +24742,7 @@ var PtySession = class {
     this.windowsGracefulExitRequested = false;
   }
   spawn(terminal, options) {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e;
     this.windowsGracefulExitRequested = false;
     if (process.platform === "win32") {
       const windowsBuild = Number(os7.release().split(".")[2]);
@@ -24758,17 +24758,18 @@ var PtySession = class {
       executable = resolveOpencodeExecutable("powershell.exe");
     }
     const isFlatpak = process.platform !== "win32" && (fs7.existsSync("/.flatpak-info") || process.env.FLATPAK_ID);
+    const environmentVariables = { COLORTERM: "truecolor", ...options.environmentVariables };
     const killToken = `opencode-pty-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     if (isFlatpak) {
       const hostEnvironment = {
-        ...(_a = options.environmentVariables) != null ? _a : {},
+        ...environmentVariables,
         TERM: "xterm-256color",
         ...options.editorPort ? { OPENCODE_EDITOR_SSE_PORT: String(options.editorPort) } : {}
       };
       args = ["--host", ...flatpakEnvironmentArgs(hostEnvironment), "sh", "-c", FLATPAK_HOST_RESIZE_WRAPPER.trim(), "opencode-host-wrapper", killToken, executable, ...args];
       executable = "flatpak-spawn";
     }
-    const env = createChildEnvironment(process.env, isFlatpak ? {} : (_b = options.environmentVariables) != null ? _b : {});
+    const env = createChildEnvironment(process.env, isFlatpak ? {} : environmentVariables);
     env.TERM = "xterm-256color";
     if (options.editorPort) {
       env.OPENCODE_EDITOR_SSE_PORT = String(options.editorPort);
@@ -24822,13 +24823,13 @@ Unsupported Windows Node.js architecture: ${nodeArchitecture}\r
         });
         this.windowsJobProcess = jobProcess;
         let jobReady = false;
-        (_c = jobProcess.stdout) == null ? void 0 : _c.once("data", () => {
+        (_a = jobProcess.stdout) == null ? void 0 : _a.once("data", () => {
           var _a2;
           jobReady = true;
           const startPipe = (_a2 = ptyProcess.stdio) == null ? void 0 : _a2[4];
           startPipe == null ? void 0 : startPipe.write("start\n");
         });
-        (_d = jobProcess.stderr) == null ? void 0 : _d.on("data", (chunk) => {
+        (_b = jobProcess.stderr) == null ? void 0 : _b.on("data", (chunk) => {
           const message = chunk.toString();
           if (!message.includes("Unable to read the Windows PTY host exit code")) terminal.write(chunk);
         });
@@ -24849,7 +24850,7 @@ Unable to secure the OpenCode process tree (job host exited with code ${code}).\
         });
       } catch (error) {
         windowsPtyProcess == null ? void 0 : windowsPtyProcess.kill();
-        (_e = this.windowsJobProcess) == null ? void 0 : _e.kill();
+        (_c = this.windowsJobProcess) == null ? void 0 : _c.kill();
         this.windowsJobProcess = null;
         this.backend = null;
         const message = error instanceof Error ? error.message : String(error);
@@ -24867,7 +24868,7 @@ Unable to start the OpenCode Windows PTY: ${message}\r
       });
     }
     this.ptyProcess = ptyProcess;
-    (_f = ptyProcess.stdout) == null ? void 0 : _f.on("data", (chunk) => {
+    (_d = ptyProcess.stdout) == null ? void 0 : _d.on("data", (chunk) => {
       const str = chunk.toString();
       if (str.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
         new import_obsidian9.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
@@ -24887,7 +24888,7 @@ Unable to start the OpenCode Windows PTY: ${message}\r
         }, 100);
       }
     });
-    (_g = ptyProcess.stderr) == null ? void 0 : _g.on("data", (chunk) => {
+    (_e = ptyProcess.stderr) == null ? void 0 : _e.on("data", (chunk) => {
       const str = chunk.toString();
       console.error("PTY stderr:", str);
       if (this.backend === 1 /* WindowsConPty */) {

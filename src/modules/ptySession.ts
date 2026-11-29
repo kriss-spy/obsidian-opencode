@@ -302,13 +302,15 @@ export class PtySession {
 		}
 
 		const isFlatpak = process.platform !== "win32" && (fs.existsSync("/.flatpak-info") || process.env.FLATPAK_ID);
+		// xterm supports RGB. Desktop and Flatpak launches may lack this hint.
+		const environmentVariables = { COLORTERM: "truecolor", ...options.environmentVariables };
 		// Unique per-session token embedded in the host wrapper's command line;
 		// lets the proxy tear the host process down when the plugin kills the
 		// PTY (no signal path exists across the flatpak portal boundary).
 		const killToken = `opencode-pty-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 		if (isFlatpak) {
 			const hostEnvironment = {
-				...(options.environmentVariables ?? {}),
+				...environmentVariables,
 				TERM: "xterm-256color",
 				...(options.editorPort ? { OPENCODE_EDITOR_SSE_PORT: String(options.editorPort) } : {}),
 			};
@@ -319,7 +321,7 @@ export class PtySession {
 		}
 
 		// Augment PATH so the Python PTY proxy's execvp can find the binary
-		const env = createChildEnvironment(process.env, isFlatpak ? {} : options.environmentVariables ?? {});
+		const env = createChildEnvironment(process.env, isFlatpak ? {} : environmentVariables);
 		env.TERM = "xterm-256color";
 		if (options.editorPort) {
 			env.OPENCODE_EDITOR_SSE_PORT = String(options.editorPort);

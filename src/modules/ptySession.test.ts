@@ -54,6 +54,26 @@ function createProcess(): MockProcess {
 }
 
 describe("PtySession", () => {
+	it.each([false, true])("defaults terminal color capability and preserves explicit overrides (Flatpak=%s)", flatpak => {
+		const platform = vi.spyOn(process, "platform", "get").mockReturnValue("linux");
+		vi.stubEnv("FLATPAK_ID", flatpak ? "md.obsidian.Obsidian" : "");
+		try {
+			for (const value of [undefined, "", "ansi256"]) {
+				vi.mocked(spawn).mockClear();
+				vi.mocked(spawn).mockReturnValue(createProcess() as unknown as ChildProcess);
+				new PtySession().spawn(
+					{ rows: 24, cols: 80, write: vi.fn(), writeln: vi.fn() } as unknown as Terminal,
+					{ opencodePath: "opencode", cwd: "/tmp", args: [], environmentVariables: value === undefined ? {} : { COLORTERM: value } }
+				);
+				const call = vi.mocked(spawn).mock.calls[0];
+				if (flatpak) expect(call[1]).toContain(`--env=COLORTERM=${value ?? "truecolor"}`);
+				else expect(call[2]?.env?.COLORTERM).toBe(value ?? "truecolor");
+			}
+		} finally {
+			platform.mockRestore();
+			vi.unstubAllEnvs();
+		}
+	});
 	it("recognizes Windows absolute executable paths on every CI host", () => {
 		expect(isAbsoluteExecutablePath("C:\\Users\\test\\opencode.ps1", "win32")).toBe(true);
 		expect(isAbsoluteExecutablePath("C:\\Users\\test\\opencode.ps1", "linux")).toBe(false);
