@@ -49,6 +49,30 @@ if (args[0] === "--help") {
 	}));
 } else if (args.slice(0, 2).join(" ") === "session delete") {
 	process.exit(0);
+} else if (process.env.OPENCODE_TEST_STARTUP_RELEASE) {
+	const { existsSync } = require("node:fs");
+	if (process.stdin.isTTY) process.stdin.setRawMode(true);
+	let input = "", frameReady = false, acknowledged = false, received = false;
+	const report = () => {
+		if (input.includes("startup-draft") && !received) {
+			if (!frameReady) process.stdout.write("\r\nINPUT_BEFORE_FRAME\r\n");
+			else { received = true; process.stdout.write("\r\nRECEIVED:startup-draft\r\n"); }
+		}
+		if (input.includes("\x1b[0n") && !acknowledged) {
+			acknowledged = true;
+			process.stdout.write("\r\nPROBE_ACK\r\n");
+		}
+	};
+	process.stdout.write("\x1b[?2026$p\x1b[?2026hSTARTING");
+	process.stdin.on("data", data => { input += data.toString(); report(); });
+	process.stdin.resume();
+	const release = setInterval(() => {
+		if (!existsSync(process.env.OPENCODE_TEST_STARTUP_RELEASE)) return;
+		clearInterval(release);
+		frameReady = true;
+		process.stdout.write("\x1b[?2026h\x1b[2J\x1b[HREADY\x1b[?2026l");
+		report();
+	}, 20);
 } else {
 	if (args[0] === "-s") {
 		process.stdout.write(`\x1b[?1049hOpenCode isolated test stub ARGS:${JSON.stringify(args)}\n\x1b[5;1HSTALE_RESTART_CONTENT\x1b[1;1H\x1b(0`);

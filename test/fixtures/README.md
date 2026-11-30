@@ -71,3 +71,23 @@ scrolling-dependent note-path report is fixed.
 The source-links screenshot also has a transcription-based test for the
 YouTube and Columbia URLs before Chinese prose. It is not a live capture of
 that separate terminal window.
+
+## Startup input and theme picker captures
+
+`startup-theme-stray-input.json` was captured from the reported CloudNotes
+session before changing code. It contains `/asdf` above the composer while
+the composer still displays `Ask anything`. The user supplied the matching
+screenshot. The installed plugin and CLI were 2.4.1; Obsidian was Flatpak
+1.15.1 on Linux.
+
+`opencode-search-themes-picker.json` was captured in an isolated Obsidian
+1.15.1 vault with real OpenCode 2.4.1. Its actual header is `Search themes`,
+which the previous `Themes`-only recognizer missed.
+
+The first-frame app regression uses a deterministic peer and a release file.
+An acknowledged terminal response proves the peer processed prior input
+before the test checks for premature user input. The old installed bundle
+failed that assertion. This peer test is separate from the real CLI
+diagnostic, which covers early typing, preview, Escape, Enter and idle state.
+The real diagnostic's local paths and screenshots remain in
+`test-results/theme-regression/`; it is not a portable CI spec.

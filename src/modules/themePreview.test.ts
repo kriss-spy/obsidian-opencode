@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isOpenCodeThemePicker, terminalColorQueryResponse, ThemePreviewInputBatcher } from "./themePreview";
+import * as livePicker from "../../test/fixtures/opencode-search-themes-picker.json";
 
 afterEach(() => vi.useRealTimers());
 
@@ -14,6 +15,9 @@ function buffer(lines: string[], viewportY = 0) {
 }
 
 describe("theme preview integration", () => {
+	it("recognizes the real OpenCode Search themes picker", () => {
+		expect(isOpenCodeThemePicker(buffer(livePicker.lines.map(line => line.text), livePicker.viewportY), livePicker.rows)).toBe(true);
+	});
 	it("reports the host background to terminal theme probes", () => {
 		expect(terminalColorQueryResponse(11, "#1e1e1e"))
 			.toBe("\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\");
@@ -113,6 +117,15 @@ describe("theme preview integration", () => {
 		vi.runAllTimers();
 
 		expect(sent).toEqual([]);
+	});
+	it("drops navigation queued for a session that is restarting", () => {
+		vi.useFakeTimers();
+		const write = vi.fn();
+		const input = new ThemePreviewInputBatcher(write, global as unknown as Window);
+		input.send("\x1b[B", true);
+		input.reset();
+		vi.runAllTimers();
+		expect(write).not.toHaveBeenCalled();
 	});
 });
 

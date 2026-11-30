@@ -21171,6 +21171,61 @@ var TerminalLinks = class {
   }
 };
 
+// src/modules/terminalStartupInput.ts
+function isTerminalResponse(data) {
+  return /^(?:\x1b\[[?>=]?[\d;]*(?:[cRnt]|\$y)|\x1b\][^\x07]*?(?:\x07|\x1b\\)|\x1bP[^\x07]*?\x1b\\)+$/.test(data);
+}
+var TerminalStartupInput = class {
+  constructor(write) {
+    this.write = write;
+    this.pending = "";
+    this.ready = false;
+    this.synchronized = false;
+    this.disposed = false;
+    this.started = false;
+  }
+  beginSession() {
+    if (this.started) this.pending = "";
+    this.started = true;
+    this.ready = false;
+    this.synchronized = false;
+  }
+  send(data) {
+    if (this.disposed) return;
+    if (data.includes("")) {
+      this.pending = "";
+      this.write(data);
+    } else if (this.ready || isTerminalResponse(data)) {
+      this.write(data);
+    } else {
+      this.pending += data;
+    }
+  }
+  frameStarted() {
+    this.synchronized = true;
+  }
+  get waitingForVisibleOutput() {
+    return !this.disposed && !this.ready && !this.synchronized;
+  }
+  visibleOutput() {
+    if (!this.synchronized) this.release();
+  }
+  frameCompleted() {
+    if (this.synchronized) this.release();
+  }
+  release() {
+    if (this.disposed || this.ready) return;
+    this.ready = true;
+    const pending = this.pending;
+    this.pending = "";
+    if (pending) this.write(pending);
+  }
+  dispose() {
+    this.disposed = true;
+    this.pending = "";
+  }
+};
+
 // src/views/opencodeTerminalView.ts
 var import_addon_canvas = __toESM(require_addon_canvas());
 var import_addon_webgl = __toESM(require_addon_webgl());
@@ -23139,6 +23194,9 @@ var ThemePreviewInputBatcher = class {
   dispose() {
     this.cancelPending();
   }
+  reset() {
+    this.cancelPending();
+  }
   flushWith(data) {
     if (this.flushTimer !== null) this.window.clearTimeout(this.flushTimer);
     this.flushTimer = null;
@@ -23157,7 +23215,7 @@ function isOpenCodeThemePicker(buffer, visibleRows) {
   const end = Math.min(buffer.length, buffer.viewportY + visibleRows);
   for (let index = buffer.viewportY; index < end; index++) {
     const line = (_b = (_a = buffer.getLine(index)) == null ? void 0 : _a.translateToString(true).trim()) != null ? _b : "";
-    if (line.startsWith("Themes") && line.endsWith("esc")) return true;
+    if (/^(?:Themes|Search themes)\s+.*\besc$/.test(line)) return true;
   }
   return false;
 }
@@ -23192,6 +23250,8 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
     this.container = null;
     this.editorServer = null;
     this.terminalLinks = null;
+    this.startupInput = null;
+    this.themePreviewInput = null;
     this.lifecycle = new LifecycleQueue();
     this.closing = false;
     this.clipboardTempDirectory = null;
@@ -23505,12 +23565,38 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
     );
     window.addEventListener("resize", doFit);
     this.register(() => window.removeEventListener("resize", doFit));
-    const themePreviewInput = new ThemePreviewInputBatcher((data) => this.ptySession.writeStdin(data), termContainer.win);
+    const startupInput = new TerminalStartupInput((data) => this.ptySession.writeStdin(data));
+    const themePreviewInput = new ThemePreviewInputBatcher((data) => startupInput.send(data), termContainer.win);
+    this.startupInput = startupInput;
+    this.themePreviewInput = themePreviewInput;
+    const startupHandlers = [
+      terminal.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
+        if (params.includes(2026)) startupInput.frameStarted();
+        return false;
+      }),
+      terminal.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => {
+        if (params.includes(2026)) startupInput.frameCompleted();
+        return false;
+      }),
+      terminal.onWriteParsed(() => {
+        var _a2;
+        if (!startupInput.waitingForVisibleOutput) return;
+        const buffer = terminal.buffer.active;
+        for (let row = buffer.viewportY; row < Math.min(buffer.length, buffer.viewportY + terminal.rows); row++) {
+          if ((_a2 = buffer.getLine(row)) == null ? void 0 : _a2.translateToString(true).trim()) {
+            startupInput.visibleOutput();
+            break;
+          }
+        }
+      })
+    ];
     const inputDisposable = terminal.onData((data) => {
       themePreviewInput.send(data, isOpenCodeThemePicker(terminal.buffer.active, terminal.rows));
     });
     this.register(() => {
       inputDisposable.dispose();
+      startupHandlers.forEach((handler) => handler.dispose());
+      startupInput.dispose();
       themePreviewInput.dispose();
     });
     const terminalCellAt = (event) => {
@@ -23811,7 +23897,9 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
     });
   }
   async spawnPty(terminal) {
-    var _a;
+    var _a, _b, _c;
+    (_a = this.themePreviewInput) == null ? void 0 : _a.reset();
+    (_b = this.startupInput) == null ? void 0 : _b.beginSession();
     const defaultCwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
     const cwd = this.plugin.sessionCwd || defaultCwd;
     const configuredPath = this.plugin.settings.opencodePath || "opencode";
@@ -23849,7 +23937,7 @@ ${message}\r
       return;
     }
     if (this.closing) {
-      await ((_a = this.currentSessionBridge) == null ? void 0 : _a.stop());
+      await ((_c = this.currentSessionBridge) == null ? void 0 : _c.stop());
       this.currentSessionBridge = null;
       return;
     }

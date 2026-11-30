@@ -56,6 +56,10 @@ export class ThemePreviewInputBatcher {
 		this.cancelPending();
 	}
 
+	reset(): void {
+		this.cancelPending();
+	}
+
 	private flushWith(data: string): void {
 		if (this.flushTimer !== null) this.window.clearTimeout(this.flushTimer);
 		this.flushTimer = null;
@@ -75,7 +79,7 @@ export function isOpenCodeThemePicker(buffer: TerminalBuffer, visibleRows: numbe
 	const end = Math.min(buffer.length, buffer.viewportY + visibleRows);
 	for (let index = buffer.viewportY; index < end; index++) {
 		const line = buffer.getLine(index)?.translateToString(true).trim() ?? "";
-		if (line.startsWith("Themes") && line.endsWith("esc")) return true;
+		if (/^(?:Themes|Search themes)\s+.*\besc$/.test(line)) return true;
 	}
 	return false;
 }

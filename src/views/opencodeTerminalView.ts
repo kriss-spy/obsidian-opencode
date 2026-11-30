@@ -3,6 +3,7 @@ import { ItemView, Keymap, MarkdownView, Notice, requireApiVersion, WorkspaceLea
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { TerminalLinks } from "../modules/terminalLinks";
+import { TerminalStartupInput } from "../modules/terminalStartupInput";
 import { CanvasAddon } from "@xterm/addon-canvas";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { ImageAddon } from "@xterm/addon-image";
@@ -57,6 +58,8 @@ export class OpencodeTerminalView extends ItemView {
 	private ptySession: PtySession;
 	private keyRouter: TerminalKeyRouter;
 	private terminalLinks: TerminalLinks | null = null;
+	private startupInput: TerminalStartupInput | null = null;
+	private themePreviewInput: ThemePreviewInputBatcher | null = null;
 	private readonly lifecycle = new LifecycleQueue();
 	private closing = false;
 	private clipboardTempDirectory: string | null = null;
@@ -416,12 +419,39 @@ export class OpencodeTerminalView extends ItemView {
 		window.addEventListener("resize", doFit);
 		this.register(() => window.removeEventListener("resize", doFit));
 
-		const themePreviewInput = new ThemePreviewInputBatcher((data) => this.ptySession.writeStdin(data), termContainer.win);
+		const startupInput = new TerminalStartupInput((data) => this.ptySession.writeStdin(data));
+		const themePreviewInput = new ThemePreviewInputBatcher((data) => startupInput.send(data), termContainer.win);
+		this.startupInput = startupInput;
+		this.themePreviewInput = themePreviewInput;
+		// OpenTUI marks completed UI frames with synchronized rendering controls.
+		// Capability replies still pass through while early user input waits.
+		const startupHandlers = [
+			terminal.parser.registerCsiHandler({ prefix: "?", final: "h" }, params => {
+				if (params.includes(2026)) startupInput.frameStarted();
+				return false;
+			}),
+			terminal.parser.registerCsiHandler({ prefix: "?", final: "l" }, params => {
+				if (params.includes(2026)) startupInput.frameCompleted();
+				return false;
+			}),
+			terminal.onWriteParsed(() => {
+				if (!startupInput.waitingForVisibleOutput) return;
+				const buffer = terminal.buffer.active;
+				for (let row = buffer.viewportY; row < Math.min(buffer.length, buffer.viewportY + terminal.rows); row++) {
+					if (buffer.getLine(row)?.translateToString(true).trim()) {
+						startupInput.visibleOutput();
+						break;
+					}
+				}
+			}),
+		];
 		const inputDisposable = terminal.onData((data: string) => {
 			themePreviewInput.send(data, isOpenCodeThemePicker(terminal.buffer.active, terminal.rows));
 		});
 		this.register(() => {
 			inputDisposable.dispose();
+			startupHandlers.forEach(handler => handler.dispose());
+			startupInput.dispose();
 			themePreviewInput.dispose();
 		});
 
@@ -732,6 +762,8 @@ export class OpencodeTerminalView extends ItemView {
 	}
 
 	private async spawnPty(terminal: Terminal): Promise<void> {
+		this.themePreviewInput?.reset();
+		this.startupInput?.beginSession();
 		const defaultCwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
 		const cwd = this.plugin.sessionCwd || defaultCwd;
 		const configuredPath = this.plugin.settings.opencodePath || "opencode";
