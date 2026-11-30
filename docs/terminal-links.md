@@ -41,3 +41,8 @@ xterm 5.5 does not expose OSC 8 cell URLs in its public API. The isolated `xterm
 Parenthesized HTTP(S) destinations can end on a wrapped row before ordinary prose. A numeric path ID can likewise close a destination before prose when the opening parenthesis is on an earlier row. The provider excludes closing punctuation and following prose from hover ranges and activation targets. The live FishSlop captures in `test/fixtures/` cover these cases and the encoded note destination.
 
 `src/modules/terminalLinks.test.ts` covers parsing, ranges, canonical containment, activation, mouse ownership and lifecycle cleanup. `test/specs/terminal-links.e2e.ts` exercises the actual xterm provider, pointer hit testing and Obsidian editor navigation in the fresh test vault, with only the external browser side effect stubbed. Run app tests serially with other Obsidian tests.
+
+OpenCode's right scrollbar is not part of a wrapped output path. Reconstruction
+removes its trailing glyph and padding before joining paragraph rows, including
+breaks within `.md`. The live MiniMax capture covers a result split as
+`minimax design.` followed by `md.` beside that scrollbar.

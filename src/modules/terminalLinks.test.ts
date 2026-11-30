@@ -11,6 +11,7 @@ import tableHttpLinks from "../../test/fixtures/table-http-links";
 import userInputHttp, { resizedUserInputHttp, wrappedBlockUserInputHttp, sidebarUserInputHttp } from "../../test/fixtures/user-input-http";
 import * as terminalBufferExample from "../../test/fixtures/terminal-buffer-example.json";
 import * as fishSlopBuffer from "../../test/fixtures/issue-81-fishslop-wrapped-urls.json";
+import * as minimaxBuffer from "../../test/fixtures/issue-81-minimax-hardwrap.json";
 import * as fishSlopNoteBuffer from "../../test/fixtures/issue-81-fishslop-note.json";
 import { currentOsc8Link } from "./xtermOsc8";
 import { findTerminalLinks, resolveExternalNoteTarget, resolveNoteTarget, safeWebUrl, TerminalLinks, TerminalLinkOptions } from "./terminalLinks";
@@ -207,6 +208,24 @@ describe("public xterm provider and activation", () => {
 		await provider.activate(links(provider, 24)[0].text, click);
 		expect(config.openNote).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: note }), click);
 		expect(config.openExternal).not.toHaveBeenCalled();
+		provider.dispose();
+	});
+
+	it("recognizes the live MiniMax result across a split extension beside the TUI scrollbar", () => {
+		const note = "study/AI/explore AI/AIGC/platforms/minimax design.md";
+		const term = terminal(minimaxBuffer.lines.map(line => ({
+			chars: line.cells.map(cell => cell[0] as string),
+			widths: line.cells.map(cell => cell[1] as number), wrapped: line.isWrapped,
+		})));
+		Object.assign(term, { cols: minimaxBuffer.cols, rows: minimaxBuffer.rows });
+		Object.assign(term.modes, { mouseTrackingMode: minimaxBuffer.mouseTrackingMode });
+		const provider = new TerminalLinks(term, options({ hasNote: value => value === note }));
+		for (const y of [20, 21]) {
+			const found = links(provider, y);
+			expect(found.map(link => link.text)).toEqual([note]);
+			expect(found[0].range.start.y).toBe(y);
+			expect(found[0].range.end.x).toBeLessThan(68);
+		}
 		provider.dispose();
 	});
 

@@ -112,3 +112,19 @@ open for 150 ms and detects renders inside the unfinished frame. The real-CLI
 diagnostic also detected 17 such renders during rapid and paced navigation.
 The replay covers this captured output pattern. It does not establish native
 Windows/macOS behavior or every terminal application's output protocol.
+
+## Issue #81: MiniMax result beside the scrollbar
+
+`issue-81-minimax-hardwrap.json` was captured from CloudNotes on 2026-11-30
+through a dedicated local debugging connection after restarting Obsidian.
+The existing MiniMax session was restored with its previous-tab shortcut;
+no model prompt was submitted. The terminal used 70 columns and 46 rows,
+OpenCode 2.4.1, Flatpak Obsidian 1.15.1, and the installed `ee1f417` build.
+
+The note exists at `study/AI/explore AI/AIGC/platforms/minimax design.md`.
+Rows 20 and 21 split its `.md` extension beside OpenCode's right scrollbar.
+The provider recognized an earlier reference inside the question, but not
+this `Created` result. Its reconstruction included each row's scrollbar glyph
+and padding. The captured-row unit regression failed before trimming that
+TUI decoration from output paragraphs. The app regression checks the final
+result row explicitly, so the earlier question cannot make the test pass.

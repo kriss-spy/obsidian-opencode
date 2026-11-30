@@ -20797,7 +20797,12 @@ function notePaneLine(y, read, physicalRead) {
       }
     }
   }
-  if (column === void 0) return read(y);
+  if (column === void 0) {
+    const line = read(y);
+    if (!line) return null;
+    const end2 = line.text.replace(/ +[█▄▀▐▌] *$/, "").length;
+    return { text: line.text.slice(0, end2), starts: line.starts.slice(0, end2), ends: line.ends.slice(0, end2) };
+  }
   const outputColumn = column + 1;
   const start = physical.starts.findIndex((cell) => cell.x === outputColumn);
   if (start < 0) return null;

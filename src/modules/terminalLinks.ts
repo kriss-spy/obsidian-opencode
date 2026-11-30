@@ -525,7 +525,14 @@ function notePaneLine(y: number, read: LineReader, physicalRead: LineReader): Lo
 			if (item.count >= 2 && item.sidebar) { column = border.column; break; }
 		}
 	}
-	if (column === undefined) return read(y);
+	if (column === undefined) {
+		const line = read(y);
+		if (!line) return null;
+		// OpenCode's right scrollbar also borders ordinary output paragraphs.
+		// It is not part of a path split across two physical TUI rows.
+		const end = line.text.replace(/ +[█▄▀▐▌] *$/, "").length;
+		return { text: line.text.slice(0, end), starts: line.starts.slice(0, end), ends: line.ends.slice(0, end) };
+	}
 	const outputColumn = column + 1;
 	const start = physical.starts.findIndex(cell => cell.x === outputColumn);
 	if (start < 0) return null;

@@ -10,6 +10,7 @@ import sidebarOutputNotes from "../fixtures/sidebar-output-notes";
 import tableHttpLinks from "../fixtures/table-http-links";
 import userInputHttp, { resizedUserInputHttp, wrappedBlockUserInputHttp, sidebarUserInputHttp } from "../fixtures/user-input-http";
 import * as fishSlopBuffer from "../fixtures/issue-81-fishslop-wrapped-urls.json";
+import * as minimaxBuffer from "../fixtures/issue-81-minimax-hardwrap.json";
 import * as fishSlopNoteBuffer from "../fixtures/issue-81-fishslop-note.json";
 
 const notePath = "Terminal links/中文 My note.md";
@@ -228,9 +229,9 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 		});
 	});
 
-	for (const kind of ["URLs", "encoded note"] as const) it(`replays live CloudNotes ${kind} with complete hover ranges (#81)`, async function () {
-		const fixture = kind === "URLs" ? fishSlopBuffer : fishSlopNoteBuffer;
-		const note = "study/AI/DL/LLM/model comparison/benchmarks/misce/FishSlop.md";
+	for (const kind of ["URLs", "encoded note", "MiniMax hover"] as const) it(`replays live CloudNotes ${kind} with complete hover ranges (#81)`, async function () {
+		const fixture = kind === "URLs" ? fishSlopBuffer : kind === "MiniMax hover" ? minimaxBuffer : fishSlopNoteBuffer;
+		const note = kind === "MiniMax hover" ? "study/AI/explore AI/AIGC/platforms/minimax design.md" : "study/AI/DL/LLM/model comparison/benchmarks/misce/FishSlop.md";
 		const original = await browser.execute(async (cols: number, note: string) => {
 			const app = (window as any).app;
 			const parts = note.split("/");
@@ -263,9 +264,10 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 				"https://x.com/theo/status/2095751225283350624",
 				"https://x.com/theo/status/2119926277801144695",
 				"https://x.com/theo/status/2119948914023653845",
-			] : [note.replace(" ", "%20")];
+			] : [kind === "MiniMax hover" ? note : note.replace(" ", "%20")];
 			for (const target of targets) {
-				const point = await linkPoint(target);
+				const point = await linkPoint(target, kind === "MiniMax hover");
+				if (kind === "MiniMax hover") expect(point.range.start.y).toBe(21);
 				// Cross a different buffer row to invalidate xterm's same-row
 				// hover cache, as the ordinary click helper does below.
 				const neutral = await browser.execute(() => {
@@ -278,13 +280,13 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 				await waitActivation(() => browser.execute((target: string, count: number) => {
 					const view = (window as any).app.workspace.getLeavesOfType("opencode-terminal")[0].view;
 					return view.terminalLinks.hovered?.text === target && document.querySelectorAll(".opencode-terminal-link-underline").length === count;
-				}, target, kind === "URLs" ? 2 : 3));
+				}, target, kind === "encoded note" ? 3 : 2));
 				if (kind === "URLs") {
 					await clickLink(target, true);
 					await clickLink(target, true, true);
 				} else {
 					await browser.execute(() => { (window as any).__terminalLinkInput = []; });
-					await clickLink(target, false);
+					await clickLink(target, false, kind === "MiniMax hover");
 					await waitActivation(() => browser.execute((note: string) => (window as any).app.workspace.getActiveFile()?.path === note, note));
 					expect(await browser.execute(() => (window as any).__terminalLinkInput.filter((data: string) => data.startsWith("\x1b[<")))).toEqual([]);
 					await clickLink(target, true, true);
