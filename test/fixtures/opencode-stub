@@ -49,6 +49,25 @@ if (args[0] === "--help") {
 	}));
 } else if (args.slice(0, 2).join(" ") === "session delete") {
 	process.exit(0);
+} else if (process.env.OPENCODE_TEST_THEME_OUTPUT) {
+	const { readFileSync, writeFileSync, existsSync } = require("node:fs");
+	const chunks = JSON.parse(readFileSync(process.env.OPENCODE_TEST_THEME_OUTPUT, "utf8")).chunks;
+	if (process.stdin.isTTY) process.stdin.setRawMode(true);
+	process.stdout.write("THEME_REPLAY_READY\r\nSearch themes                         esc\r\n");
+	let started = false;
+	process.stdin.on("data", () => {
+		if (started) return;
+		started = true;
+		process.stdout.write(Buffer.from(chunks[0].data, "base64"), () => {
+			writeFileSync(process.env.OPENCODE_TEST_THEME_PARTIAL, "first chunk written");
+		});
+		const release = setInterval(() => {
+			if (!existsSync(process.env.OPENCODE_TEST_THEME_RELEASE)) return;
+			clearInterval(release);
+			for (const chunk of chunks.slice(1)) process.stdout.write(Buffer.from(chunk.data, "base64"));
+		}, 10);
+	});
+	process.stdin.resume();
 } else if (process.env.OPENCODE_TEST_STARTUP_RELEASE) {
 	const { existsSync } = require("node:fs");
 	if (process.stdin.isTTY) process.stdin.setRawMode(true);

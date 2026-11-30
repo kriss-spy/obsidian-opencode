@@ -1,3 +1,4 @@
+import { SynchronizedOutput } from "./synchronizedOutput";
 import { Terminal } from "@xterm/xterm";
 import { spawn, ChildProcess, execFileSync } from "child_process";
 import { Notice } from "obsidian";
@@ -276,6 +277,7 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | nul
 export class PtySession {
 	ptyProcess: ChildProcess | null = null;
 	private backend: PtyBackend | null = null;
+	private output: SynchronizedOutput | null = null;
 	private windowsJobProcess: ChildProcess | null = null;
 	private windowsInterruptPending = false;
 	private windowsInterruptResetTimer: number | null = null;
@@ -413,6 +415,9 @@ export class PtySession {
 			});
 		}
 		this.ptyProcess = ptyProcess;
+		this.output?.dispose();
+		const synchronizedOutput = new SynchronizedOutput(data => terminal.write(data), terminal.element?.ownerDocument?.defaultView ?? window);
+		this.output = synchronizedOutput;
 
 		ptyProcess.stdout?.on("data", (chunk: Buffer) => {
 			const str = chunk.toString();
@@ -420,7 +425,7 @@ export class PtySession {
 				new Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15000);
 			}
 			const output = this.backend === PtyBackend.WindowsConPty ? stripWindowsConPtyProbeArtifact(str) : chunk;
-			if (output.length > 0) terminal.write(output);
+			if (output.length > 0) synchronizedOutput.push(typeof output === "string" ? Buffer.from(output) : output);
 			if (
 				this.backend === PtyBackend.WindowsConPty &&
 				this.windowsInterruptPending &&
@@ -451,6 +456,8 @@ export class PtySession {
 		});
 
 		ptyProcess.on("exit", (code, signal) => {
+			synchronizedOutput.flush();
+			synchronizedOutput.dispose();
 			if (this.ptyProcess === ptyProcess) {
 				const exitStatus = this.windowsGracefulExitRequested ? 0 : code ?? signal;
 				this.clearWindowsInterrupt();
@@ -467,6 +474,8 @@ export class PtySession {
 	}
 
 	async kill(): Promise<void> {
+		this.output?.dispose();
+		this.output = null;
 		this.clearWindowsInterrupt();
 		this.windowsGracefulExitRequested = false;
 		const windowsJobProcess = this.windowsJobProcess;

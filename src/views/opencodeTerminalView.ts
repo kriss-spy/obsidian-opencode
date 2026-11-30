@@ -35,11 +35,7 @@ import { OpencodeClient, OpencodeError } from "../utils/opencode";
 import { createWslWindowsClipboard } from "../modules/wslWindowsClipboard";
 import { CurrentSessionBridge } from "../modules/currentSessionBridge";
 import type { SessionLink } from "../modules/sessionLinks";
-import {
-	isOpenCodeThemePicker,
-	terminalColorQueryResponse,
-	ThemePreviewInputBatcher,
-} from "../modules/themePreview";
+import { terminalColorQueryResponse } from "../modules/themePreview";
 
 interface VaultWithConfig {
 	getConfig?(key: string): string;
@@ -59,7 +55,6 @@ export class OpencodeTerminalView extends ItemView {
 	private keyRouter: TerminalKeyRouter;
 	private terminalLinks: TerminalLinks | null = null;
 	private startupInput: TerminalStartupInput | null = null;
-	private themePreviewInput: ThemePreviewInputBatcher | null = null;
 	private readonly lifecycle = new LifecycleQueue();
 	private closing = false;
 	private clipboardTempDirectory: string | null = null;
@@ -420,9 +415,7 @@ export class OpencodeTerminalView extends ItemView {
 		this.register(() => window.removeEventListener("resize", doFit));
 
 		const startupInput = new TerminalStartupInput((data) => this.ptySession.writeStdin(data));
-		const themePreviewInput = new ThemePreviewInputBatcher((data) => startupInput.send(data), termContainer.win);
 		this.startupInput = startupInput;
-		this.themePreviewInput = themePreviewInput;
 		// OpenTUI marks completed UI frames with synchronized rendering controls.
 		// Capability replies still pass through while early user input waits.
 		const startupHandlers = [
@@ -446,13 +439,12 @@ export class OpencodeTerminalView extends ItemView {
 			}),
 		];
 		const inputDisposable = terminal.onData((data: string) => {
-			themePreviewInput.send(data, isOpenCodeThemePicker(terminal.buffer.active, terminal.rows));
+			startupInput.send(data);
 		});
 		this.register(() => {
 			inputDisposable.dispose();
 			startupHandlers.forEach(handler => handler.dispose());
 			startupInput.dispose();
-			themePreviewInput.dispose();
 		});
 
 		const terminalCellAt = (event: MouseEvent | WheelEvent) => {
@@ -762,7 +754,6 @@ export class OpencodeTerminalView extends ItemView {
 	}
 
 	private async spawnPty(terminal: Terminal): Promise<void> {
-		this.themePreviewInput?.reset();
 		this.startupInput?.beginSession();
 		const defaultCwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
 		const cwd = this.plugin.sessionCwd || defaultCwd;

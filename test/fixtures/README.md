@@ -91,3 +91,21 @@ failed that assertion. This peer test is separate from the real CLI
 diagnostic, which covers early typing, preview, Escape, Enter and idle state.
 The real diagnostic's local paths and screenshots remain in
 `test-results/theme-regression/`; it is not a portable CI spec.
+
+## Rapid theme preview output
+
+`real-theme-preview-output.json` contains two consecutive, unmodified stdout
+chunks from real OpenCode 2.4.1 in native Obsidian 1.15.1 on Linux.
+The isolated terminal was 35 columns by 48 rows. The user action was repeated
+Down input in `Search themes`. No prompts or vault note content are included.
+The first 4096-byte chunk starts synchronized output (`CSI ? 2026 h`), but the
+end control arrives in the second 4244-byte chunk. Each chunk uses base64 to
+preserve UTF-8 bytes and escape controls. The matching buffer and full timed
+trace remain locally in `test-results/theme-rapid/`.
+
+Before the fix, the PTY replay test forwarded the unfinished first chunk to
+xterm. The installed-app replay deliberately holds that transport boundary
+open for 150 ms and detects renders inside the unfinished frame. The real-CLI
+diagnostic also detected 17 such renders during rapid and paced navigation.
+The replay covers this captured output pattern. It does not establish native
+Windows/macOS behavior or every terminal application's output protocol.

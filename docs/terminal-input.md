@@ -103,3 +103,22 @@ Synthetic browser events cannot validate an operating system's candidate window 
 5. Test AltGr or a dead key where available, then paste multiline text.
 
 Record failures using the event-trace format above. Candidate-window placement and behavior still require a human using the native IME.
+
+## Theme preview input and output
+
+Forward xterm input to the startup gate without a theme-specific debounce.
+Waiting for a quiet interval can postpone navigation throughout held-arrow
+input. OpenCode owns theme previews, confirmation and cancellation.
+
+The bundled xterm 5.5 does not implement synchronized output mode 2026.
+`PtySession` groups stdout bytes from `CSI ? 2026 h` through `CSI ? 2026 l`
+into one terminal write. This prevents the renderer from painting between
+transport chunks of the same OpenCode frame. Ordinary output and terminal
+probes outside a frame pass through immediately. The grouping preserves
+UTF-8 bytes, including a character split across transport chunks.
+
+An incomplete frame is released after one second or four MiB. Process exit
+also releases incomplete output. Closing or replacing a session discards its
+pending output and timer. Timers use the terminal's owning window, including
+popouts. This is a bounded compatibility adapter for the exact frame controls
+OpenCode emits; it does not add general synchronized-rendering support to xterm.

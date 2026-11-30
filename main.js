@@ -23152,73 +23152,6 @@ var CurrentSessionBridge = class {
 };
 
 // src/modules/themePreview.ts
-var PREVIEW_INPUT_DEBOUNCE_MS = 50;
-var NAVIGATION_KEYS = ["\x1B[A", "\x1B[B", "\x1BOA", "\x1BOB", "", ""];
-function isThemeNavigation(data) {
-  if (!data) return false;
-  while (data) {
-    const key = NAVIGATION_KEYS.find((key2) => data.startsWith(key2));
-    if (!key) return false;
-    data = data.slice(key.length);
-  }
-  return true;
-}
-function isColorResponse(data) {
-  return data.startsWith("\x1B]") && data.endsWith("\x1B\\") && /^(?:10|11);rgb:[\da-f]{4}\/[\da-f]{4}\/[\da-f]{4}$/i.test(data.slice(2, -2));
-}
-var ThemePreviewInputBatcher = class {
-  constructor(write, window2) {
-    this.write = write;
-    this.window = window2;
-    this.pending = "";
-    this.flushTimer = null;
-  }
-  send(data, themePickerOpen) {
-    if (isColorResponse(data)) {
-      this.write(data);
-      return;
-    }
-    if (themePickerOpen && data === "\x1B") {
-      this.cancelPending();
-      this.write(data);
-      return;
-    }
-    if (!themePickerOpen || !isThemeNavigation(data)) {
-      this.flushWith(data);
-      return;
-    }
-    this.pending += data;
-    if (this.flushTimer !== null) this.window.clearTimeout(this.flushTimer);
-    this.flushTimer = this.window.setTimeout(() => this.flushWith(""), PREVIEW_INPUT_DEBOUNCE_MS);
-  }
-  dispose() {
-    this.cancelPending();
-  }
-  reset() {
-    this.cancelPending();
-  }
-  flushWith(data) {
-    if (this.flushTimer !== null) this.window.clearTimeout(this.flushTimer);
-    this.flushTimer = null;
-    const output = this.pending + data;
-    this.pending = "";
-    if (output) this.write(output);
-  }
-  cancelPending() {
-    if (this.flushTimer !== null) this.window.clearTimeout(this.flushTimer);
-    this.flushTimer = null;
-    this.pending = "";
-  }
-};
-function isOpenCodeThemePicker(buffer, visibleRows) {
-  var _a, _b;
-  const end = Math.min(buffer.length, buffer.viewportY + visibleRows);
-  for (let index = buffer.viewportY; index < end; index++) {
-    const line = (_b = (_a = buffer.getLine(index)) == null ? void 0 : _a.translateToString(true).trim()) != null ? _b : "";
-    if (/^(?:Themes|Search themes)\s+.*\besc$/.test(line)) return true;
-  }
-  return false;
-}
 function oscChannels(color) {
   const value = color.trim();
   const shortHex = /^#([\da-f])([\da-f])([\da-f])$/i.exec(value);
@@ -23251,7 +23184,6 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
     this.editorServer = null;
     this.terminalLinks = null;
     this.startupInput = null;
-    this.themePreviewInput = null;
     this.lifecycle = new LifecycleQueue();
     this.closing = false;
     this.clipboardTempDirectory = null;
@@ -23566,9 +23498,7 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
     window.addEventListener("resize", doFit);
     this.register(() => window.removeEventListener("resize", doFit));
     const startupInput = new TerminalStartupInput((data) => this.ptySession.writeStdin(data));
-    const themePreviewInput = new ThemePreviewInputBatcher((data) => startupInput.send(data), termContainer.win);
     this.startupInput = startupInput;
-    this.themePreviewInput = themePreviewInput;
     const startupHandlers = [
       terminal.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
         if (params.includes(2026)) startupInput.frameStarted();
@@ -23591,13 +23521,12 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
       })
     ];
     const inputDisposable = terminal.onData((data) => {
-      themePreviewInput.send(data, isOpenCodeThemePicker(terminal.buffer.active, terminal.rows));
+      startupInput.send(data);
     });
     this.register(() => {
       inputDisposable.dispose();
       startupHandlers.forEach((handler) => handler.dispose());
       startupInput.dispose();
-      themePreviewInput.dispose();
     });
     const terminalCellAt = (event) => {
       var _a2;
@@ -23897,9 +23826,8 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
     });
   }
   async spawnPty(terminal) {
-    var _a, _b, _c;
-    (_a = this.themePreviewInput) == null ? void 0 : _a.reset();
-    (_b = this.startupInput) == null ? void 0 : _b.beginSession();
+    var _a, _b;
+    (_a = this.startupInput) == null ? void 0 : _a.beginSession();
     const defaultCwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
     const cwd = this.plugin.sessionCwd || defaultCwd;
     const configuredPath = this.plugin.settings.opencodePath || "opencode";
@@ -23937,7 +23865,7 @@ ${message}\r
       return;
     }
     if (this.closing) {
-      await ((_c = this.currentSessionBridge) == null ? void 0 : _c.stop());
+      await ((_b = this.currentSessionBridge) == null ? void 0 : _b.stop());
       this.currentSessionBridge = null;
       return;
     }
@@ -24550,6 +24478,79 @@ var ViewCoordinator = class {
   }
 };
 
+// src/modules/synchronizedOutput.ts
+var START = Buffer.from("\x1B[?2026h");
+var END = Buffer.from("\x1B[?2026l");
+var MAX_FRAME_BYTES = 4 * 1024 * 1024;
+var MAX_FRAME_WAIT_MS = 1e3;
+var SynchronizedOutput = class {
+  constructor(write, window2) {
+    this.write = write;
+    this.window = window2;
+    this.frame = [];
+    this.bytes = 0;
+    this.tail = Buffer.alloc(0);
+    this.synchronized = false;
+    this.timer = null;
+    this.disposed = false;
+  }
+  push(data) {
+    if (this.disposed) return;
+    const input = this.tail.length ? Buffer.concat([this.tail, data]) : Buffer.from(data);
+    this.tail = Buffer.alloc(0);
+    let offset = 0;
+    while (offset < input.length) {
+      const start = input.indexOf(START, offset);
+      const end = input.indexOf(END, offset);
+      const index = start < 0 ? end : end < 0 ? start : Math.min(start, end);
+      if (index < 0) {
+        let suffix = Math.min(START.length - 1, input.length - offset);
+        while (suffix > 0 && !START.subarray(0, suffix).equals(input.subarray(input.length - suffix)) && !END.subarray(0, suffix).equals(input.subarray(input.length - suffix))) suffix--;
+        this.append(input.subarray(offset, input.length - suffix));
+        this.tail = input.subarray(input.length - suffix);
+        break;
+      }
+      this.append(input.subarray(offset, index));
+      if (index === start) this.synchronized = true;
+      this.append(input.subarray(index, index + START.length));
+      offset = index + START.length;
+      if (index === end) this.flush();
+    }
+    if (this.bytes >= MAX_FRAME_BYTES) this.flush();
+    if ((this.bytes || this.tail.length) && this.timer === null) {
+      this.timer = this.window.setTimeout(() => this.flush(), MAX_FRAME_WAIT_MS);
+    }
+  }
+  append(data) {
+    if (!data.length) return;
+    if (this.synchronized) {
+      this.frame.push(data);
+      this.bytes += data.length;
+    } else {
+      this.write(data);
+    }
+  }
+  /** Preserve incomplete output on timeout or process exit instead of hiding it. */
+  flush() {
+    if (this.timer !== null) this.window.clearTimeout(this.timer);
+    this.timer = null;
+    if (this.bytes || this.tail.length) this.write(Buffer.concat([...this.frame, this.tail]));
+    this.frame = [];
+    this.bytes = 0;
+    this.tail = Buffer.alloc(0);
+    this.synchronized = false;
+  }
+  dispose() {
+    if (this.timer !== null) this.window.clearTimeout(this.timer);
+    this.timer = null;
+    this.frame = [];
+    this.bytes = 0;
+    this.tail = Buffer.alloc(0);
+    this.synchronized = false;
+    this.disposed = true;
+  }
+};
+
 // src/modules/ptySession.ts
 var import_child_process2 = require("child_process");
 var import_obsidian9 = require("obsidian");
@@ -24824,13 +24825,14 @@ var PtySession = class {
   constructor() {
     this.ptyProcess = null;
     this.backend = null;
+    this.output = null;
     this.windowsJobProcess = null;
     this.windowsInterruptPending = false;
     this.windowsInterruptResetTimer = null;
     this.windowsGracefulExitRequested = false;
   }
   spawn(terminal, options) {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i;
     this.windowsGracefulExitRequested = false;
     if (process.platform === "win32") {
       const windowsBuild = Number(os7.release().split(".")[2]);
@@ -24956,13 +24958,16 @@ Unable to start the OpenCode Windows PTY: ${message}\r
       });
     }
     this.ptyProcess = ptyProcess;
-    (_d = ptyProcess.stdout) == null ? void 0 : _d.on("data", (chunk) => {
+    (_d = this.output) == null ? void 0 : _d.dispose();
+    const synchronizedOutput = new SynchronizedOutput((data) => terminal.write(data), (_g = (_f = (_e = terminal.element) == null ? void 0 : _e.ownerDocument) == null ? void 0 : _f.defaultView) != null ? _g : window);
+    this.output = synchronizedOutput;
+    (_h = ptyProcess.stdout) == null ? void 0 : _h.on("data", (chunk) => {
       const str = chunk.toString();
       if (str.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
         new import_obsidian9.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
       }
       const output = this.backend === 1 /* WindowsConPty */ ? stripWindowsConPtyProbeArtifact(str) : chunk;
-      if (output.length > 0) terminal.write(output);
+      if (output.length > 0) synchronizedOutput.push(typeof output === "string" ? Buffer.from(output) : output);
       if (this.backend === 1 /* WindowsConPty */ && this.windowsInterruptPending && WINDOWS_TUI_TEARDOWN_SEQUENCES.every((sequence) => str.includes(sequence))) {
         this.windowsInterruptPending = false;
         if (this.windowsInterruptResetTimer !== null) {
@@ -24976,7 +24981,7 @@ Unable to start the OpenCode Windows PTY: ${message}\r
         }, 100);
       }
     });
-    (_e = ptyProcess.stderr) == null ? void 0 : _e.on("data", (chunk) => {
+    (_i = ptyProcess.stderr) == null ? void 0 : _i.on("data", (chunk) => {
       const str = chunk.toString();
       console.error("PTY stderr:", str);
       if (this.backend === 1 /* WindowsConPty */) {
@@ -24987,6 +24992,8 @@ Unable to start the OpenCode Windows PTY: ${message}\r
       }
     });
     ptyProcess.on("exit", (code, signal) => {
+      synchronizedOutput.flush();
+      synchronizedOutput.dispose();
       if (this.ptyProcess === ptyProcess) {
         const exitStatus = this.windowsGracefulExitRequested ? 0 : code != null ? code : signal;
         this.clearWindowsInterrupt();
@@ -25004,6 +25011,9 @@ Error: ${err.message}\r
     });
   }
   async kill() {
+    var _a;
+    (_a = this.output) == null ? void 0 : _a.dispose();
+    this.output = null;
     this.clearWindowsInterrupt();
     this.windowsGracefulExitRequested = false;
     const windowsJobProcess = this.windowsJobProcess;

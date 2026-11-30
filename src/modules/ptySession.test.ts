@@ -7,6 +7,7 @@ import { EventEmitter } from "events";
 import type { Terminal } from "@xterm/xterm";
 import { PtySession, stripWindowsConPtyProbeArtifact } from "./ptySession";
 import { isAbsoluteExecutablePath } from "../utils/opencodeExecutable";
+import * as themeOutput from "../../test/fixtures/real-theme-preview-output.json";
 import * as flatpakEditorBuffer from "../../test/fixtures/issue-93-flatpak-editor-before.json";
 
 
@@ -74,6 +75,21 @@ describe("PtySession", () => {
 			vi.unstubAllEnvs();
 		}
 	});
+	it("keeps the captured real theme frame together across PTY chunks", () => {
+		const platform = vi.spyOn(process, "platform", "get").mockReturnValue("linux");
+		const child = createProcess();
+		vi.mocked(spawn).mockReturnValueOnce(child as unknown as ChildProcess);
+		const terminal = { rows: themeOutput.rows, cols: themeOutput.cols, write: vi.fn(), writeln: vi.fn() };
+		try {
+			new PtySession().spawn(terminal as unknown as Terminal, { opencodePath: "opencode", cwd: "/tmp", args: [] });
+			child.stdout.emit("data", Buffer.from(themeOutput.chunks[0].data, "base64"));
+			expect(terminal.write).not.toHaveBeenCalled();
+			child.stdout.emit("data", Buffer.from(themeOutput.chunks[1].data, "base64"));
+			expect(terminal.write).toHaveBeenCalledTimes(1);
+			expect(Buffer.from(terminal.write.mock.calls[0][0])).toEqual(Buffer.concat(themeOutput.chunks.map(c => Buffer.from(c.data, "base64"))));
+		} finally { platform.mockRestore(); }
+	});
+
 	it("recognizes Windows absolute executable paths on every CI host", () => {
 		expect(isAbsoluteExecutablePath("C:\\Users\\test\\opencode.ps1", "win32")).toBe(true);
 		expect(isAbsoluteExecutablePath("C:\\Users\\test\\opencode.ps1", "linux")).toBe(false);
