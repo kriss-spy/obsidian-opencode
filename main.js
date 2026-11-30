@@ -20999,7 +20999,7 @@ var TerminalLinks = class {
       if (osc.present && osc.uri !== text) return;
     }
     if ((_a = this.pressed) == null ? void 0 : _a.dragged) return;
-    if (this.terminal.modes.mouseTrackingMode !== "none" && !this.options.isModEvent(event)) return;
+    if (this.terminal.modes.mouseTrackingMode !== "none" && !this.options.isModEvent(event) && !indexedNote(text, this.options)) return;
     const revision = this.revision;
     const hoveredRow = ((_b = this.hovered) == null ? void 0 : _b.text) === text ? this.hovered.range.start.y : void 0;
     const snapshot = hoveredRow ? (_c = this.logicalLines.read(hoveredRow)) == null ? void 0 : _c.text : void 0;
@@ -21097,7 +21097,7 @@ var TerminalLinks = class {
       if (!link) return;
       const modified = this.options.isModEvent(event);
       this.pressed = { link, x: event.clientX, y: event.clientY, modified, dragged: false, handled: false };
-      if (modified) {
+      if (modified || indexedNote(link.text, this.options)) {
         this.capturedPrimaryPress = true;
         event.preventDefault();
         event.stopImmediatePropagation();

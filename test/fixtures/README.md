@@ -59,8 +59,11 @@ The original provider found no link on any of its three destination rows.
 Replay tests failed for both captures before the fixes.
 
 The reporter used an ordinary click for the FishSlop browser error.
-Ordinary clicks belong to OpenCode while mouse reporting is active.
-The app regression separately verifies Cmd/Ctrl+click note navigation.
+The original implementation left ordinary clicks to OpenCode during mouse
+reporting and tested only Cmd/Ctrl+click note navigation. The renewed report
+exposed that gap. The app regression now verifies that an ordinary click on
+this indexed vault destination opens the note and sends no mouse press or
+release to OpenCode. Web clicks and non-link TUI input retain their ownership.
 
 Version 1 captures do not retain character underline attributes or OSC 8 IDs.
 A separate live probe found no OSC 8 IDs in the URL frame. It did find

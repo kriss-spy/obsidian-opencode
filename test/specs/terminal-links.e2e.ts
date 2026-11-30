@@ -283,8 +283,10 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 					await clickLink(target, true);
 					await clickLink(target, true, true);
 				} else {
+					await browser.execute(() => { (window as any).__terminalLinkInput = []; });
 					await clickLink(target, false);
-					expect(await browser.execute(() => (window as any).app.workspace.getActiveFile()?.path)).not.toBe(note);
+					await waitActivation(() => browser.execute((note: string) => (window as any).app.workspace.getActiveFile()?.path === note, note));
+					expect(await browser.execute(() => (window as any).__terminalLinkInput.filter((data: string) => data.startsWith("\x1b[<")))).toEqual([]);
 					await clickLink(target, true, true);
 					await waitActivation(() => browser.execute((note: string) => (window as any).app.workspace.getActiveFile()?.path === note, note));
 				}
@@ -441,7 +443,7 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 		await waitActivation(async () => (await externalCalls()).includes("https://github.com/"));
 	});
 
-	it("keeps ordinary TUI mouse input and takes only modifier-click link activation", async function () {
+	it("keeps ordinary TUI web clicks and takes modifier-click web activation", async function () {
 		await browser.execute(() => { (window as any).__terminalLinkInput = []; });
 		const before = (await externalCalls()).length;
 		await render("Side terminal: https://github.com", true);

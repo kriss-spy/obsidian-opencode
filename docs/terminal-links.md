@@ -22,9 +22,9 @@ External Markdown links require Obsidian 1.14.2 or newer. Files with spaces are 
 
 Suffixes `:42` and `:42:8` mean one-based line and column. The editor opens in source mode for these locations and clamps a position beyond the end of a note. Obsidian's normal Cmd/Ctrl modifier behavior selects a new tab or split. Ordinary clicks open through the normal navigable editor leaf.
 
-When OpenCode enables terminal mouse reporting, ordinary clicks remain owned by its TUI. Hold Cmd/Ctrl while clicking a link to activate it. Dragging or an existing terminal selection never activates a link. Modifier activation on a hovered link consumes its mouse press/release before they reach OpenCode; non-link input keeps its normal behavior.
+When OpenCode enables terminal mouse reporting, ordinary clicks on recognized, existing vault notes open in Obsidian. The plugin consumes both press and release so OpenCode's browser-only opener cannot handle the same click. Ordinary web-link clicks and non-link input remain owned by the TUI. Hold Cmd/Ctrl to activate web or external-file links through the plugin. Dragging or an existing terminal selection never activates a link. Modifier activation also consumes its press and release.
 
-An ordinary click on an OpenCode-rendered vault link can reach OpenCode's browser-only opener and show an HTTP(S)-only error. Use Cmd/Ctrl+click to open it through the plugin. OpenCode can also emit its own underlined link labels. These character attributes are separate from the plugin's hover overlays.
+A vault reference that the provider does not recognize can still reach OpenCode's own handler. Capture its actual buffer layout before changing reconstruction rules. OpenCode can also emit its own underlined link labels. These character attributes are separate from the plugin's hover overlays.
 
 Vault paths must resolve lexically inside the active vault and refer to an indexed Markdown file. Activation additionally checks canonical filesystem paths, rejecting symlinks that escape the vault. Under WSL, Windows drive paths map to `/mnt/<drive>` only when the active vault uses that mount. `\\wsl.localhost\<distro>` and `\\wsl$\<distro>` aliases require the active `WSL_DISTRO_NAME` to match. Custom WSL automount locations are not inferred.
 

@@ -720,7 +720,8 @@ export class TerminalLinks implements ILinkProvider {
 			if (osc.present && osc.uri !== text) return;
 		}
 		if (this.pressed?.dragged) return;
-		if (this.terminal.modes.mouseTrackingMode !== "none" && !this.options.isModEvent(event)) return;
+		if (this.terminal.modes.mouseTrackingMode !== "none" && !this.options.isModEvent(event) &&
+			!indexedNote(text, this.options)) return;
 		const revision = this.revision;
 		const hoveredRow = this.hovered?.text === text ? this.hovered.range.start.y : undefined;
 		const snapshot = hoveredRow ? this.logicalLines.read(hoveredRow)?.text : undefined;
@@ -816,7 +817,12 @@ export class TerminalLinks implements ILinkProvider {
 			if (!link) return;
 			const modified = this.options.isModEvent(event);
 			this.pressed = { link, x: event.clientX, y: event.clientY, modified, dragged: false, handled: false };
-			if (modified) { this.capturedPrimaryPress = true; event.preventDefault(); event.stopImmediatePropagation(); }
+			// Existing vault notes belong to Obsidian even on an ordinary click.
+			// Keep web links, external files and other TUI mouse input unchanged.
+			if (modified || indexedNote(link.text, this.options)) {
+				this.capturedPrimaryPress = true;
+				event.preventDefault(); event.stopImmediatePropagation();
+			}
 		};
 		const move = (event: MouseEvent) => {
 			if (this.pressed && (Math.abs(event.clientX - this.pressed.x) > 3 || Math.abs(event.clientY - this.pressed.y) > 3)) this.pressed.dragged = true;

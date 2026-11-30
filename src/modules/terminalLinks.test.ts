@@ -193,6 +193,23 @@ describe("public xterm provider and activation", () => {
 		expect(fragments.join("")).toBe(note.replace(" ", "%20"));
 		provider.dispose();
 	});
+	it("opens the captured FishSlop vault destination with an ordinary TUI click", async () => {
+		const note = "study/AI/DL/LLM/model comparison/benchmarks/misce/FishSlop.md";
+		const term = terminal(fishSlopNoteBuffer.lines.map(line => ({
+			chars: line.cells.map(cell => cell[0] as string),
+			widths: line.cells.map(cell => cell[1] as number), wrapped: line.isWrapped,
+		})));
+		Object.assign(term, { cols: fishSlopNoteBuffer.cols, rows: fishSlopNoteBuffer.rows });
+		Object.assign(term.modes, { mouseTrackingMode: fishSlopNoteBuffer.mouseTrackingMode });
+		const config = options({ hasNote: value => value === note });
+		const provider = new TerminalLinks(term, config);
+		const click = event();
+		await provider.activate(links(provider, 24)[0].text, click);
+		expect(config.openNote).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: note }), click);
+		expect(config.openExternal).not.toHaveBeenCalled();
+		provider.dispose();
+	});
+
 	it("replays complete URL targets from the live FishSlop buffer including IDs before prose", () => {
 		const term = terminal(fishSlopBuffer.lines.map(line => ({
 			chars: line.cells.map(cell => cell[0] as string),
@@ -912,7 +929,8 @@ describe("public xterm provider and activation", () => {
 		const term = terminal([]);
 		const provider = new TerminalLinks(term, config);
 		Object.defineProperty(term, "modes", { value: { mouseTrackingMode: "any" } });
-		await provider.activate("Other.md:4:2", event());
+		await provider.activate("https://github.com", event());
+		expect(config.openExternal).not.toHaveBeenCalled();
 		await provider.activate("Other.md:4:2", event({ button: 2, ctrlKey: true }));
 		expect(config.openNote).not.toHaveBeenCalled();
 		const click = event({ ctrlKey: true });
@@ -1009,8 +1027,7 @@ describe("actual filesystem boundary checks", () => {
 	});
 });
 
-function interactionFixture(config = options()) {
-	const term = terminal([{ chars: Array.from("https://github.com") }]);
+function interactionFixture(config = options(), term = terminal([{ chars: Array.from("https://github.com") }])) {
 	const listeners = new Map<string, (event: MouseEvent) => void>();
 	const modes = { mouseTrackingMode: "none" };
 	const subscriptions = new Map<string, () => void>();
@@ -1083,6 +1100,32 @@ describe("mouse capture ownership and link lifecycle", () => {
 		activate();
 		expect(context.config.openExternal).toHaveBeenCalledExactlyOnceWith("https://github.com/");
 	});
+	it("captures ordinary clicks on the live FishSlop vault path before TUI mouse reporting", async () => {
+		const note = "study/AI/DL/LLM/model comparison/benchmarks/misce/FishSlop.md";
+		const term = terminal(fishSlopNoteBuffer.lines.map(line => ({
+			chars: line.cells.map(cell => cell[0] as string),
+			widths: line.cells.map(cell => cell[1] as number), wrapped: line.isWrapped,
+		})));
+		Object.assign(term, { cols: fishSlopNoteBuffer.cols, rows: fishSlopNoteBuffer.rows });
+		const context = interactionFixture(options({ hasNote: value => value === note }), term);
+		context.modes.mouseTrackingMode = "any";
+		const link = links(context.provider, 24)[0];
+		const point = { clientX: (link.range.start.x - 0.5) * 240 / term.cols,
+			clientY: (link.range.start.y - 0.5) * 10 / term.rows };
+		const down = context.mouse("mousedown", point);
+		const up = context.mouse("mouseup", point);
+		expect(down.stopImmediatePropagation).toHaveBeenCalledOnce();
+		expect(up.stopImmediatePropagation).toHaveBeenCalledOnce();
+		await vi.waitFor(() => expect(context.config.openNote).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: note }), expect.anything()));
+		expect(context.config.openExternal).not.toHaveBeenCalled();
+		vi.mocked(context.config.openNote).mockClear();
+		context.mouse("mousedown", point);
+		context.mouse("mousemove", { ...point, clientX: point.clientX + 4 });
+		context.mouse("mouseup", { ...point, clientX: point.clientX + 4 });
+		expect(context.config.openNote).not.toHaveBeenCalled();
+		context.provider.dispose();
+	});
+
 	it("claims modifier link clicks before the TUI and leaves plain/non-link input alone", async () => {
 		const context = interactionFixture();
 		context.modes.mouseTrackingMode = "any";
