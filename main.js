@@ -24608,8 +24608,12 @@ function stripWindowsConPtyProbeArtifact(output) {
 var FLATPAK_HOST_RESIZE_WRAPPER = `
 token=$1
 shift
-"$@" 0<&0 &
+# Dash redirects an asynchronous command stdin before applying 0<&0.
+# Save the PTY first, then close the duplicate in both parent and child.
+exec 3<&0
+"$@" 0<&3 3<&- &
 pid=$!
+exec 3<&-
 last=""
 forward_resize() {
   kill -WINCH "$1" 2>/dev/null

@@ -274,7 +274,7 @@ describe("PtySession", () => {
 		}
 	});
 
-	it.skipIf(process.platform !== "linux")("forwards Flatpak resizes to an editor descendant without a controlling terminal", async () => {
+	it.skipIf(process.platform !== "linux").each(["sh", "bash"])("forwards Flatpak resizes to an editor descendant without a controlling terminal (%s)", async shell => {
 		vi.stubEnv("FLATPAK_ID", "md.obsidian.Obsidian");
 		const child = createProcess();
 		vi.mocked(spawn).mockReturnValue(child as unknown as ChildProcess);
@@ -309,7 +309,7 @@ while True: time.sleep(0.05)
 '''
 master, slave = pty.openpty()
 fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 50, 0, 0))
-wrapper = subprocess.Popen(["sh", "-c", sys.argv[1], "wrapper", "isolated-test", sys.executable, "-c", app_code, editor_code],
+wrapper = subprocess.Popen([sys.argv[3], "-c", sys.argv[1], "wrapper", "isolated-test", sys.executable, "-c", app_code, editor_code],
     stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
 selector = selectors.DefaultSelector()
 selector.register(wrapper.stdout, selectors.EVENT_READ)
@@ -335,7 +335,7 @@ finally:
     os.close(slave)
 `;
 			const target = { rows: flatpakEditorBuffer.rows, cols: flatpakEditorBuffer.cols };
-			const output = actual.execFileSync("python3", ["-c", harness, wrapper, JSON.stringify(target)], { encoding: "utf8", timeout: 12_000 });
+			const output = actual.execFileSync("python3", ["-c", harness, wrapper, JSON.stringify(target), shell], { encoding: "utf8", timeout: 12_000 });
 			expect(JSON.parse(output)).toEqual({ initial: { rows: 24, cols: 50 }, resized: target, restored: { rows: 24, cols: 50 } });
 		} finally {
 			vi.unstubAllEnvs();
