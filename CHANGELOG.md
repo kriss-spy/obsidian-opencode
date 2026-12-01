@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.2] - Unpublished candidate
+
+### Fixed
+
+- Candidate for #81: reconstruct percent-encoded vault-note destinations and wrapped URL endings, and exclude TUI scrollbar decoration from wrapped note paths. Ordinary clicks on recognized existing vault notes open in Obsidian. The original scrolling-dependent report remains unverified and open.
+- Deliver Flatpak terminal resize signals to external-editor descendants when maximizing or restoring the terminal (#93).
+- Hold early typing until the first completed TUI frame to prevent text appearing outside the prompt.
+- Keep theme navigation responsive and group completed synchronized output frames to prevent partial preview repainting.
+
+### Changed
+
+- Default terminal sessions to `COLORTERM=truecolor`, preserving explicit environment overrides.
+- Strengthen regression checks for pixel-dimension negotiation and matching mouse press/release coordinates (#83).
+
 ## [2.4.1] - 2026-11-07
 
 ### Added
