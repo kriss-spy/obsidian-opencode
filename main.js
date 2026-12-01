@@ -25260,6 +25260,61 @@ var OPENCODE_ICON_SVG = `
 	<path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" />
 </g>`;
 
+// src/modules/canvasFontTrim.ts
+function defaultCanvasFontTarget() {
+  return typeof CanvasRenderingContext2D === "undefined" ? void 0 : CanvasRenderingContext2D.prototype;
+}
+function restoreWhenUnused(target, setter) {
+  let restored = false;
+  return () => {
+    var _a;
+    if (restored) return;
+    restored = true;
+    const refs = ((_a = setter.__opencodeCanvasFontTrimRefs) != null ? _a : 1) - 1;
+    setter.__opencodeCanvasFontTrimRefs = refs;
+    if (refs > 0) return;
+    const original = setter.__opencodeCanvasFontTrimOriginal;
+    if (!original) return;
+    const current = Object.getOwnPropertyDescriptor(target, "font");
+    if ((current == null ? void 0 : current.set) !== setter) return;
+    try {
+      if (current.get === original.get) {
+        Object.defineProperty(target, "font", original);
+      } else {
+        Object.defineProperty(target, "font", { ...current, set: original.set });
+      }
+    } catch (e) {
+    }
+  };
+}
+function installCanvasFontTrim(target = defaultCanvasFontTarget()) {
+  var _a;
+  if (!target) return () => void 0;
+  const descriptor = Object.getOwnPropertyDescriptor(target, "font");
+  if (!(descriptor == null ? void 0 : descriptor.set) || descriptor.configurable === false) return () => void 0;
+  const existing = descriptor.set;
+  if (existing.__opencodeCanvasFontTrimOriginal) {
+    existing.__opencodeCanvasFontTrimRefs = ((_a = existing.__opencodeCanvasFontTrimRefs) != null ? _a : 1) + 1;
+    return restoreWhenUnused(target, existing);
+  }
+  const setter = function(value) {
+    Reflect.apply(descriptor.set, this, [String(value).trim()]);
+  };
+  setter.__opencodeCanvasFontTrimOriginal = descriptor;
+  setter.__opencodeCanvasFontTrimRefs = 1;
+  try {
+    Object.defineProperty(target, "font", {
+      configurable: true,
+      enumerable: descriptor.enumerable,
+      get: descriptor.get,
+      set: setter
+    });
+  } catch (e) {
+    return () => void 0;
+  }
+  return restoreWhenUnused(target, setter);
+}
+
 // src/main.ts
 var OpencodePlugin = class extends import_obsidian10.Plugin {
   constructor() {
@@ -25273,6 +25328,7 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
     this.statusBadge = null;
     this.statusRefreshPending = false;
     this.unloading = false;
+    this.restoreCanvasFontTrim = null;
   }
   get pendingPrompt() {
     return this.sessionState.pendingPrompt;
@@ -25306,6 +25362,12 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
     }
     this.vaultConfigDir = this.app.vault.configDir;
     this.setupStatusBar();
+    this.restoreCanvasFontTrim = installCanvasFontTrim();
+    this.register(() => {
+      var _a;
+      (_a = this.restoreCanvasFontTrim) == null ? void 0 : _a.call(this);
+      this.restoreCanvasFontTrim = null;
+    });
     this.registerView(
       OPENCODE_TERMINAL_VIEW_TYPE,
       (leaf) => new OpencodeTerminalView(leaf, this)
@@ -25436,7 +25498,10 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
     await this.ptySessions.close(session);
   }
   onunload() {
+    var _a;
     this.unloading = true;
+    (_a = this.restoreCanvasFontTrim) == null ? void 0 : _a.call(this);
+    this.restoreCanvasFontTrim = null;
     for (const leaf of this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE)) {
       if (leaf.view instanceof OpencodeTerminalView) void leaf.view.stopSessionTracking();
     }
