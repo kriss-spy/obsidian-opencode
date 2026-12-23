@@ -22,6 +22,7 @@ import {
 	fetchServiceSessionDirectory,
 } from "./modules/opencodeService";
 import { SessionSwitcher } from "./modules/sessionSwitcher";
+import { installCanvasFontTrim } from "./modules/canvasFontTrim";
 
 export default class OpencodePlugin extends Plugin {
 	settings: OpencodePluginSettings;
@@ -37,6 +38,7 @@ export default class OpencodePlugin extends Plugin {
 	private statusBadge: HTMLSpanElement | null = null;
 	private statusRefreshPending = false;
 	private unloading = false;
+	private restoreCanvasFontTrim: (() => void) | null = null;
 
 	get pendingPrompt(): string | null {
 		return this.sessionState.pendingPrompt;
@@ -111,6 +113,16 @@ export default class OpencodePlugin extends Plugin {
 		}
 		this.vaultConfigDir = this.app.vault.configDir;
 		this.setupStatusBar();
+
+		// xterm's canvas/WebGL renderers build non-italic font strings that start
+		// with whitespace; some Electron builds reject them and fall back to
+		// 10px sans-serif. Install the guard after the settings load and before
+		// any terminal view can be created.
+		this.restoreCanvasFontTrim = installCanvasFontTrim();
+		this.register(() => {
+			this.restoreCanvasFontTrim?.();
+			this.restoreCanvasFontTrim = null;
+		});
 
 		this.registerView(
 			OPENCODE_TERMINAL_VIEW_TYPE,
@@ -293,6 +305,8 @@ export default class OpencodePlugin extends Plugin {
 
 	onunload(): void {
 		this.unloading = true;
+		this.restoreCanvasFontTrim?.();
+		this.restoreCanvasFontTrim = null;
 		for (const leaf of this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE)) {
 			if (leaf.view instanceof OpencodeTerminalView) void leaf.view.stopSessionTracking();
 		}

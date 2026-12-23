@@ -145,13 +145,21 @@ async function activationState(): Promise<string> {
 		return { hovered: links?.hovered?.text, pressed: links?.pressed && { text: links.pressed.link.text, dragged: links.pressed.dragged, modified: links.pressed.modified, handled: links.pressed.handled },
 			selected: view?.terminal.hasSelection(), mouse: view?.terminal.modes.mouseTrackingMode, cols: view?.terminal.cols, rows: view?.terminal.rows,
 			external: (window as any).__terminalLinkExternal, input: (window as any).__terminalLinkInput,
-			trace: (window as any).__terminalLinkTrace, activeFile: (window as any).app.workspace.getActiveFile()?.path, tabs: (window as any).app.workspace.getLeavesOfType("markdown").length };
+			trace: (window as any).__terminalLinkTrace, activeFile: (window as any).app.workspace.getActiveFile()?.path, tabs: (window as any).app.workspace.getLeavesOfType("markdown").length,
+			cursor: (window as any).app.workspace.activeLeaf?.view?.editor?.getCursor?.() };
 	}));
 }
 
 async function waitActivation(predicate: () => Promise<boolean>): Promise<void> {
 	try { await browser.waitUntil(predicate); }
 	catch (error) { throw new Error(`${String(error)} ${await activationState()}`); }
+}
+
+async function waitCursor(line: number, ch: number): Promise<void> {
+	await waitActivation(() => browser.execute((expectedLine: number, expectedCh: number) => {
+		const cursor = (window as any).app.workspace.activeLeaf?.view?.editor?.getCursor?.();
+		return cursor?.line === expectedLine && cursor?.ch === expectedCh;
+	}, line, ch));
 }
 
 async function externalCalls(): Promise<string[]> {
@@ -396,6 +404,7 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 		expect(point.range.end.y).toBeGreaterThan(point.range.start.y);
 		await clickLink(text, false, true);
 		await waitActivation(() => browser.execute((notePath: string) => (window as any).app.workspace.getActiveFile()?.path === notePath, notePath));
+		await waitCursor(2, 4);
 		const state = await browser.execute(() => {
 			const app = (window as any).app;
 			const editor = app.workspace.activeLeaf.view.editor;
@@ -413,6 +422,7 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 		await render(`Side terminal: ${absolute}`);
 		await clickLink(absolute, true, true);
 		await waitActivation(() => browser.execute((tabCount: number) => (window as any).app.workspace.getLeavesOfType("markdown").length > tabCount, tabCount));
+		await waitCursor(4, 0);
 		const cursor = await browser.execute(() => (window as any).app.workspace.activeLeaf.view.editor.getCursor());
 		expect(cursor.line).toBe(4);
 		expect(cursor.ch).toBe(0);
@@ -430,6 +440,7 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 			await render(`Created \`${full}:2:3\``);
 			await clickLink(`${full}:2:3`, false, true);
 			await waitActivation(() => browser.execute((full: string) => (window as any).app.workspace.getActiveFile()?.path === full, full));
+			await waitCursor(1, 2);
 			expect(await browser.execute(() => (window as any).app.workspace.activeLeaf.view.editor.getCursor())).toEqual({ line: 1, ch: 2 });
 		} finally {
 			if (created) await browser.execute(async () => {
@@ -554,11 +565,13 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 				const app = (window as any).app;
 				return app.workspace.getActiveFile() === app.vault.getFileByPath(`file:${file}`);
 			}, file));
+			await waitCursor(2, 4);
 			expect(await browser.execute(() => (window as any).app.workspace.activeLeaf.view.editor.getCursor())).toEqual({ line: 2, ch: 4 });
 			const tabs = Number(await browser.execute(() => (window as any).app.workspace.getLeavesOfType("markdown").length));
 			await render(`Read \`${text}\``, true);
 			await clickLink(text, true);
 			await waitActivation(() => browser.execute((tabs: number) => (window as any).app.workspace.getLeavesOfType("markdown").length > tabs, tabs));
+			await waitCursor(2, 4);
 			expect((await externalCalls()).length).toBe(before);
 			expect(await browser.execute(() => {
 				const app = (window as any).app;
@@ -582,6 +595,7 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 		await browser.execute(() => { (window as any).__terminalLinkInput = []; });
 		await clickLink(text, true, true);
 		await waitActivation(() => browser.execute((notePath: string) => (window as any).app.workspace.getActiveFile()?.path === notePath, notePath));
+		await waitCursor(2, 4);
 		const cursor = await browser.execute(() => (window as any).app.workspace.activeLeaf.view.editor.getCursor());
 		expect(cursor.line).toBe(2);
 		expect(cursor.ch).toBe(4);
