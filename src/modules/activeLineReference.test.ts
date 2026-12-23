@@ -84,4 +84,37 @@ describe("active note line references", () => {
 		expect(notice).toHaveBeenCalledWith("Open or restart the OpenCode terminal before adding a line reference.");
 		expect(revealTerminal).not.toHaveBeenCalled();
 	});
+
+	it("inserts directly into web UI composer when preferred and falls back to clipboard if unavailable", async () => {
+		const revealTerminal = vi.fn(async () => undefined);
+		const revealWeb = vi.fn(async () => undefined);
+		const deliverToWeb = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+		const notice = vi.fn();
+		const copyToClipboard = vi.fn(async () => undefined);
+		const command = activeLineReferenceCommand({
+			findTerminal: () => null,
+			revealTerminal,
+			notice,
+			isWebTargetPreferred: () => true,
+			revealWeb,
+			deliverToWeb,
+			copyToClipboard,
+		});
+		const editor = {
+			getCursor: (side: string) => (side === "from" ? { line: 4, ch: 0 } : { line: 7, ch: 2 }),
+		} as unknown as Editor;
+
+		// Direct composer insertion succeeds -> no clipboard fallback or notice
+		command.editorCheckCallback!(false, editor, { file: { extension: "md", path: "Notes/Test.md" } } as unknown as MarkdownView);
+		await vi.waitFor(() => expect(deliverToWeb).toHaveBeenCalledTimes(1));
+		expect(revealWeb).toHaveBeenCalledTimes(1);
+		expect(copyToClipboard).not.toHaveBeenCalled();
+		expect(notice).not.toHaveBeenCalled();
+
+		// Composer unavailable -> falls back to clipboard + notice
+		command.editorCheckCallback!(false, editor, { file: { extension: "md", path: "Notes/Test.md" } } as unknown as MarkdownView);
+		await vi.waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith("@Notes/Test.md#5-8"));
+		expect(notice).toHaveBeenCalledWith(expect.stringContaining("Copied line reference to clipboard"));
+		expect(revealTerminal).not.toHaveBeenCalled();
+	});
 });

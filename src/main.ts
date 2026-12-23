@@ -1,10 +1,11 @@
-import { Plugin, FileSystemAdapter, Notice, Platform, addIcon, setIcon, TFile } from "obsidian";
+import { Plugin, FileSystemAdapter, Notice, Platform, addIcon, setIcon, TFile, WorkspaceLeaf } from "obsidian";
 import * as path from "node:path";
 import { promises as fs } from "node:fs";
 import { OpencodePluginSettings, DEFAULT_SETTINGS } from "./settings";
 import { OpencodeSettingTab } from "./settingsTab";
 import { OpencodeTerminalView, OPENCODE_TERMINAL_VIEW_TYPE } from "./views/opencodeTerminalView";
 import { OpencodeConversationView, OPENCODE_CONVERSATION_VIEW_TYPE } from "./views/conversationView";
+import { OpencodeWebView, OPENCODE_WEB_VIEW_TYPE } from "./views/opencodeWebView";
 import { OpencodeEditorSuggest } from "./opencodeEditorSuggest";
 import { SessionState } from "./modules/sessionState";
 import { ViewCoordinator } from "./modules/viewCoordinator";
@@ -12,9 +13,15 @@ import { PtySession } from "./modules/ptySession";
 import { PtySessionRegistry } from "./modules/ptySessionRegistry";
 import { OpencodeActivitySource, OpencodeStatus, OpencodeStatusTracker } from "./modules/opencodeStatus";
 import { OpencodeClient } from "./utils/opencode";
-import { activeLineReferenceCommand } from "./modules/activeLineReference";
+import { activeLineReferenceCommand, formatLineReferenceText } from "./modules/activeLineReference";
 import { OPENCODE_ICON_ID, OPENCODE_ICON_SVG } from "./icons";
 import { copySessionUrl, parseSessionParams, SessionLink } from "./modules/sessionLinks";
+import {
+	createServiceSessionAndPrompt,
+	discoverOpencodeService,
+	fetchServiceSessionDirectory,
+} from "./modules/opencodeService";
+import { SessionSwitcher } from "./modules/sessionSwitcher";
 
 export default class OpencodePlugin extends Plugin {
 	settings: OpencodePluginSettings;
@@ -22,6 +29,7 @@ export default class OpencodePlugin extends Plugin {
 	vaultConfigDir: string = "";
 	private sessionState: SessionState;
 	private viewCoordinator: ViewCoordinator;
+	private sessionSwitcher: SessionSwitcher;
 	private readonly ptySessions = new PtySessionRegistry();
 	private statusTracker: OpencodeStatusTracker | null = null;
 	private statusSource: OpencodeActivitySource | null = null;
@@ -59,6 +67,40 @@ export default class OpencodePlugin extends Plugin {
 		this.viewCoordinator = new ViewCoordinator(this.app.workspace, {
 			terminalViewType: OPENCODE_TERMINAL_VIEW_TYPE,
 			conversationViewType: OPENCODE_CONVERSATION_VIEW_TYPE,
+			webViewType: OPENCODE_WEB_VIEW_TYPE,
+		});
+		this.sessionSwitcher = new SessionSwitcher({
+			terminalViewType: OPENCODE_TERMINAL_VIEW_TYPE,
+			webViewType: OPENCODE_WEB_VIEW_TYPE,
+			getDefaultWorkingDirectory: () => this.settings.defaultWorkingDirectory || this.vaultRoot,
+			getConfiguredNewSessionArgs: () => this.settings.newSessionArgs,
+			checkCliGeneration: async () => {
+				const cwd = this.settings.defaultWorkingDirectory || this.vaultRoot;
+				const client = new OpencodeClient(this.settings.opencodePath || "opencode", cwd, this.settings.environmentVariables);
+				return (await client.checkCompatibility()).generation;
+			},
+			discoverService: () => discoverOpencodeService({
+				configuredEnvironment: this.settings.environmentVariables,
+			}),
+			resolveSessionDirectory: async (sessionId) => {
+				const discovery = await discoverOpencodeService({
+					configuredEnvironment: this.settings.environmentVariables,
+				});
+				if (discovery.status === "ready") {
+					const fromService = await fetchServiceSessionDirectory(discovery.service, sessionId);
+					if (fromService) return fromService;
+				}
+				return this.settings.defaultWorkingDirectory || this.vaultRoot;
+			},
+			seedTerminalSession: (session) => {
+				if (session) {
+					this.sessionState.setOpenSession(session.id, session.directory);
+				} else {
+					this.sessionState.sessionArgs = null;
+					this.sessionState.sessionCwd = null;
+				}
+			},
+			notice: (message) => { new Notice(message); },
 		});
 
 		await this.loadSettings();
@@ -76,16 +118,31 @@ export default class OpencodePlugin extends Plugin {
 		);
 
 		this.registerView(
+			OPENCODE_WEB_VIEW_TYPE,
+			(leaf) => new OpencodeWebView(leaf, this)
+		);
+
+		this.registerView(
 			OPENCODE_CONVERSATION_VIEW_TYPE,
 			(leaf) => new OpencodeConversationView(leaf, this)
 		);
 
+		this.registerEvent(this.app.workspace.on("active-leaf-change", (leaf) => {
+			if (!leaf) return;
+			const type = leaf.view.getViewType();
+			if (type === OPENCODE_TERMINAL_VIEW_TYPE) {
+				this.viewCoordinator.noteSurfaceFocused("terminal");
+			} else if (type === OPENCODE_WEB_VIEW_TYPE) {
+				this.viewCoordinator.noteSurfaceFocused("web");
+			}
+		}));
+
 		addIcon(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
-		this.addRibbonIcon(OPENCODE_ICON_ID, "Opencode terminal", (evt: MouseEvent) => {
-			void this.activateTerminalView();
+		this.addRibbonIcon(OPENCODE_ICON_ID, "Opencode terminal", (_evt: MouseEvent) => {
+			void this.activatePreferredView();
 		});
 
-		this.addRibbonIcon("message-circle", "Opencode conversations", (evt: MouseEvent) => {
+		this.addRibbonIcon("message-circle", "Opencode conversations", (_evt: MouseEvent) => {
 			void this.activateConversationView();
 		});
 
@@ -96,8 +153,27 @@ export default class OpencodePlugin extends Plugin {
 		});
 
 		this.addCommand({
+			id: "open-web-ui",
+			name: "Open web UI",
+			callback: () => { void this.activateWebView(); },
+		});
+
+		this.addCommand({
+			id: "switch-surface",
+			name: "Switch between terminal and web UI",
+			checkCallback: (checking) => {
+				const target = this.findSwitchTargetLeaf();
+				if (!target) return false;
+				if (!checking) {
+					void this.switchSurface(target);
+				}
+				return true;
+			},
+		});
+
+		this.addCommand({
 			id: "toggle-terminal-sidebar",
-			name: "Toggle terminal in sidebar",
+			name: "Toggle in sidebar",
 			callback: () => { void this.toggleTerminalSidebar(); },
 		});
 
@@ -170,6 +246,14 @@ export default class OpencodePlugin extends Plugin {
 			},
 			revealTerminal: () => this.activateTerminalView(),
 			notice: (message) => { new Notice(message); },
+			isWebTargetPreferred: () => this.isWebTargetPreferredForSharedCommand(),
+			revealWeb: () => this.activateWebView(),
+			deliverToWeb: async (reference) => {
+				const view = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE)[0]?.view;
+				if (!(view instanceof OpencodeWebView)) return false;
+				return view.insertComposerText(` ${formatLineReferenceText(reference)} `);
+			},
+			copyToClipboard: (text) => navigator.clipboard.writeText(text),
 		}));
 
 		this.addSettingTab(new OpencodeSettingTab(this.app, this));
@@ -232,7 +316,7 @@ export default class OpencodePlugin extends Plugin {
 			cls: "opencode-status-badge",
 			attr: { "aria-hidden": "true" },
 		});
-		this.registerDomEvent(this.statusButton, "click", () => { void this.activateTerminalView(); });
+		this.registerDomEvent(this.statusButton, "click", () => { void this.activateMostRecentOrPreferredView(); });
 
 		this.statusTracker = new OpencodeStatusTracker();
 		this.updateStatusActiveFile(this.app.workspace.getActiveFile());
@@ -291,17 +375,105 @@ export default class OpencodePlugin extends Plugin {
 		await this.viewCoordinator.activateTerminalView();
 	}
 
+	async activateWebView(options: { sessionId?: string | null; directory?: string | null } = {}) {
+		await this.viewCoordinator.activateWebView(options);
+	}
+
+	async activatePreferredView() {
+		if (this.viewCoordinator.getPreferredSurface(this.settings.defaultView) === "web") {
+			await this.activateWebView();
+			return;
+		}
+		await this.activateTerminalView();
+	}
+
+	private async activateMostRecentOrPreferredView() {
+		const lastFocused = this.viewCoordinator.getLastFocusedSurface();
+		const hasWeb = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE).length > 0;
+		const hasTerminal = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE).length > 0;
+		if (lastFocused === "web" && hasWeb) {
+			await this.activateWebView();
+			return;
+		}
+		if (lastFocused === "terminal" && hasTerminal) {
+			await this.activateTerminalView();
+			return;
+		}
+		if (hasWeb && !hasTerminal) {
+			await this.activateWebView();
+			return;
+		}
+		await this.activatePreferredView();
+	}
+
+	async reconnectWebViews(): Promise<void> {
+		for (const leaf of this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE)) {
+			if (leaf.view instanceof OpencodeWebView) {
+				await leaf.view.reconnect();
+			}
+		}
+	}
+
 	async activateConversationView() {
 		await this.viewCoordinator.activateConversationView();
 	}
 
 	async toggleTerminalSidebar() {
-		await this.viewCoordinator.toggleTerminalSidebar();
+		await this.viewCoordinator.toggleTerminalSidebar(
+			this.viewCoordinator.getPreferredSurface(this.settings.defaultView)
+		);
 	}
 
 	async newSession() {
+		const prompt = this.sessionState.pendingPrompt;
+		if (this.viewCoordinator.getPreferredSurface(this.settings.defaultView) === "web") {
+			if (prompt) {
+				const sentToWeb = await this.trySendPromptToWebUi(prompt);
+				if (sentToWeb) {
+					this.sessionState.pendingPrompt = null;
+					return;
+				}
+			} else {
+				const discovery = await discoverOpencodeService({
+					configuredEnvironment: this.settings.environmentVariables,
+				});
+				if (discovery.status === "ready") {
+					await this.activateWebView({ sessionId: null, directory: this.settings.defaultWorkingDirectory || this.vaultRoot });
+					return;
+				}
+			}
+		}
 		this.sessionState.setNewSession();
 		await this.openOrRestartTerminal();
+	}
+
+	async submitPromptFromSuggest(prompt: string): Promise<void> {
+		if (this.isWebTargetPreferredForSharedCommand() || this.viewCoordinator.getPreferredSurface(this.settings.defaultView) === "web") {
+			const sentToWeb = await this.trySendPromptToWebUi(prompt);
+			if (sentToWeb) return;
+		}
+		this.pendingPrompt = prompt;
+		this.sessionState.setNewSession();
+		await this.openOrRestartTerminal();
+	}
+
+	private async trySendPromptToWebUi(prompt: string): Promise<boolean> {
+		const discovery = await discoverOpencodeService({
+			configuredEnvironment: this.settings.environmentVariables,
+		});
+		if (discovery.status !== "ready") return false;
+		const directory = this.settings.defaultWorkingDirectory || this.vaultRoot;
+		try {
+			const sessionId = await createServiceSessionAndPrompt(discovery.service, {
+				directory,
+				prompt,
+			});
+			await this.activateWebView({ sessionId, directory });
+			return true;
+		} catch (error) {
+			console.debug("Unable to send prompt to OpenCode web UI service", error);
+			return false;
+		}
 	}
 
 	async continueLastSession() {
@@ -314,19 +486,41 @@ export default class OpencodePlugin extends Plugin {
 		await this.openOrRestartTerminal();
 	}
 
+	async openWebWithSession(sessionId: string, directory: string) {
+		await this.activateWebView({ sessionId, directory });
+	}
+
 	async copySessionLink(session: SessionLink): Promise<void> {
 		await copySessionUrl(this.app.vault.getName(), session,
 			(url) => navigator.clipboard.writeText(url), (message) => { new Notice(message); });
 	}
 
 	async copyCurrentSessionLink(): Promise<void> {
-		const views = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE)
-			.map((leaf) => leaf.view).filter((view): view is OpencodeTerminalView => view instanceof OpencodeTerminalView);
-		const view = this.app.workspace.getActiveViewOfType(OpencodeTerminalView)
-			?? (views.length === 1 ? views[0] : null);
-		const session = await view?.getCurrentSession();
+		const activeTerminal = this.app.workspace.getActiveViewOfType(OpencodeTerminalView);
+		const activeWeb = this.app.workspace.getActiveViewOfType(OpencodeWebView);
+		let session: SessionLink | null = null;
+		if (activeWeb) {
+			session = await activeWeb.getCurrentSession();
+		} else if (activeTerminal) {
+			session = await activeTerminal.getCurrentSession();
+		} else {
+			const terminalViews = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE)
+				.map((leaf) => leaf.view).filter((view): view is OpencodeTerminalView => view instanceof OpencodeTerminalView);
+			const webViews = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE)
+				.map((leaf) => leaf.view).filter((view): view is OpencodeWebView => view instanceof OpencodeWebView);
+			const total = terminalViews.length + webViews.length;
+			if (total === 1) {
+				session = webViews[0]
+					? await webViews[0].getCurrentSession()
+					: await terminalViews[0].getCurrentSession();
+			} else if (this.viewCoordinator.getLastFocusedSurface() === "web" && webViews.length === 1) {
+				session = await webViews[0].getCurrentSession();
+			} else if (this.viewCoordinator.getLastFocusedSurface() === "terminal" && terminalViews.length === 1) {
+				session = await terminalViews[0].getCurrentSession();
+			}
+		}
 		if (!session) {
-			new Notice("No opened session could be identified. Open a session in an OpenCode V2 terminal, or select it in conversations and use Copy session link.");
+			new Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI, or select it in conversations and use copy session link.");
 			return;
 		}
 		await this.copySessionLink(session);
@@ -340,10 +534,58 @@ export default class OpencodePlugin extends Plugin {
 			const client = new OpencodeClient(this.settings.opencodePath, session.directory, this.settings.environmentVariables);
 			const compatibility = await client.checkCompatibility();
 			await client.requireSession(session.id, compatibility.generation);
-			if (!this.unloading) await this.openTerminalWithSession(session.id, session.directory);
+			if (this.unloading) return;
+			if (
+				compatibility.generation === "v2"
+				&& this.viewCoordinator.getPreferredSurface(this.settings.defaultView) === "web"
+			) {
+				const discovery = await discoverOpencodeService({
+					configuredEnvironment: this.settings.environmentVariables,
+				});
+				if (discovery.status === "ready") {
+					await this.openWebWithSession(session.id, session.directory);
+					return;
+				}
+			}
+			await this.openTerminalWithSession(session.id, session.directory);
 		} catch (error) {
 			new Notice(`Unable to open session link: ${error instanceof Error ? error.message : "session unavailable"}`);
 		}
+	}
+
+	private findSwitchTargetLeaf(): WorkspaceLeaf | null {
+		const activeTerminal = this.app.workspace.getActiveViewOfType(OpencodeTerminalView);
+		if (activeTerminal) return activeTerminal.leaf;
+		const activeWeb = this.app.workspace.getActiveViewOfType(OpencodeWebView);
+		if (activeWeb) return activeWeb.leaf;
+
+		const terminalLeaves = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE);
+		const webLeaves = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE);
+		const lastFocused = this.viewCoordinator.getLastFocusedSurface();
+		if (lastFocused === "web" && webLeaves.length > 0) return webLeaves[0];
+		if (lastFocused === "terminal" && terminalLeaves.length > 0) return terminalLeaves[0];
+		if (terminalLeaves.length + webLeaves.length === 1) {
+			return terminalLeaves[0] ?? webLeaves[0] ?? null;
+		}
+		return terminalLeaves[0] ?? webLeaves[0] ?? null;
+	}
+
+	private async switchSurface(leaf: WorkspaceLeaf): Promise<boolean> {
+		if (leaf.view instanceof OpencodeTerminalView) {
+			return this.sessionSwitcher.switchTerminalToWeb(leaf, leaf.view);
+		}
+		if (leaf.view instanceof OpencodeWebView) {
+			return this.sessionSwitcher.switchWebToTerminal(leaf, leaf.view);
+		}
+		return false;
+	}
+
+	private isWebTargetPreferredForSharedCommand(): boolean {
+		const webLeaves = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE);
+		if (webLeaves.length === 0) return false;
+		const terminalLeaves = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE);
+		if (terminalLeaves.length === 0) return true;
+		return this.viewCoordinator.getLastFocusedSurface() === "web";
 	}
 
 	private async openOrRestartTerminal() {

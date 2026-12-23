@@ -65,6 +65,11 @@ export class OpencodeTerminalView extends ItemView {
 	private maximizePlaceholder: Comment | null = null;
 	private currentSessionBridge: CurrentSessionBridge | null = null;
 	private sessionTrackingStopped = false;
+	private lastLaunchArgs: string[] = [];
+
+	getLastLaunchArgs(): string[] {
+		return [...this.lastLaunchArgs];
+	}
 
 	async stopSessionTracking(): Promise<void> {
 		this.sessionTrackingStopped = true;
@@ -818,6 +823,8 @@ export class OpencodeTerminalView extends ItemView {
 			args.push("--prompt", this.plugin.pendingPrompt);
 			this.plugin.pendingPrompt = null;
 		}
+
+		this.lastLaunchArgs = [...args];
 
 		this.ptySession.spawn(terminal, {
 			opencodePath,

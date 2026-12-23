@@ -18602,10 +18602,10 @@ var require_websocket = __commonJS({
     "use strict";
     var EventEmitter = require("events");
     var https = require("https");
-    var http = require("http");
+    var http2 = require("http");
     var net = require("net");
     var tls = require("tls");
-    var { randomBytes: randomBytes2, createHash } = require("crypto");
+    var { randomBytes: randomBytes2, createHash: createHash2 } = require("crypto");
     var { Duplex, Readable } = require("stream");
     var { URL: URL2 } = require("url");
     var PerMessageDeflate2 = require_permessage_deflate();
@@ -19144,7 +19144,7 @@ var require_websocket = __commonJS({
       }
       const defaultPort = isSecure ? 443 : 80;
       const key = randomBytes2(16).toString("base64");
-      const request = isSecure ? https.request : http.request;
+      const request2 = isSecure ? https.request : http2.request;
       const protocolSet = /* @__PURE__ */ new Set();
       let perMessageDeflate;
       opts.createConnection = opts.createConnection || (isSecure ? tlsConnect : netConnect);
@@ -19221,12 +19221,12 @@ var require_websocket = __commonJS({
         if (opts.auth && !options.headers.authorization) {
           options.headers.authorization = "Basic " + Buffer.from(opts.auth).toString("base64");
         }
-        req = websocket._req = request(opts);
+        req = websocket._req = request2(opts);
         if (websocket._redirects) {
           websocket.emit("redirect", websocket.url, req);
         }
       } else {
-        req = websocket._req = request(opts);
+        req = websocket._req = request2(opts);
       }
       if (opts.timeout) {
         req.on("timeout", () => {
@@ -19273,7 +19273,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash("sha1").update(key + GUID).digest("base64");
+        const digest = createHash2("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -19640,9 +19640,9 @@ var require_websocket_server = __commonJS({
   "node_modules/ws/lib/websocket-server.js"(exports2, module2) {
     "use strict";
     var EventEmitter = require("events");
-    var http = require("http");
+    var http2 = require("http");
     var { Duplex } = require("stream");
-    var { createHash } = require("crypto");
+    var { createHash: createHash2 } = require("crypto");
     var extension2 = require_extension();
     var PerMessageDeflate2 = require_permessage_deflate();
     var subprotocol2 = require_subprotocol();
@@ -19721,8 +19721,8 @@ var require_websocket_server = __commonJS({
           );
         }
         if (options.port != null) {
-          this._server = http.createServer((req, res) => {
-            const body = http.STATUS_CODES[426];
+          this._server = http2.createServer((req, res) => {
+            const body = http2.STATUS_CODES[426];
             res.writeHead(426, {
               "Content-Length": body.length,
               "Content-Type": "text/plain"
@@ -19949,7 +19949,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash("sha1").update(key + GUID).digest("base64");
+        const digest = createHash2("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -20011,7 +20011,7 @@ var require_websocket_server = __commonJS({
       this.destroy();
     }
     function abortHandshake(socket, code, message, headers) {
-      message = message || http.STATUS_CODES[code];
+      message = message || http2.STATUS_CODES[code];
       headers = {
         Connection: "close",
         "Content-Type": "text/html",
@@ -20020,7 +20020,7 @@ var require_websocket_server = __commonJS({
       };
       socket.once("finish", socket.destroy);
       socket.end(
-        `HTTP/1.1 ${code} ${http.STATUS_CODES[code]}\r
+        `HTTP/1.1 ${code} ${http2.STATUS_CODES[code]}\r
 ` + Object.keys(headers).map((h) => `${h}: ${headers[h]}`).join("\r\n") + "\r\n\r\n" + message
       );
     }
@@ -20042,8 +20042,8 @@ __export(main_exports, {
   default: () => OpencodePlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian10 = require("obsidian");
-var path12 = __toESM(require("node:path"));
+var import_obsidian11 = require("obsidian");
+var path14 = __toESM(require("node:path"));
 var import_node_fs5 = require("node:fs");
 
 // src/settings.ts
@@ -20054,11 +20054,12 @@ var DEFAULT_SETTINGS = {
   terminalFontSize: 14,
   terminalFontFamily: "monospace",
   newSessionArgs: "",
-  shiftEnterNewline: false
+  shiftEnterNewline: false,
+  defaultView: "terminal"
 };
 
 // src/settingsTab.ts
-var import_obsidian = require("obsidian");
+var import_obsidian2 = require("obsidian");
 
 // src/utils/environment.ts
 var os = __toESM(require("os"));
@@ -20132,6 +20133,1055 @@ function flatpakEnvironmentArgs(variables) {
   return Object.entries(variables).map(([name, value]) => `--env=${name}=${value}`);
 }
 
+// src/modules/opencodeService.ts
+var import_node_child_process = require("node:child_process");
+var fs2 = __toESM(require("node:fs"));
+var http = __toESM(require("node:http"));
+var os3 = __toESM(require("node:os"));
+var path3 = __toESM(require("node:path"));
+var import_promises = require("node:timers/promises");
+
+// src/utils/opencodeExecutable.ts
+var fs = __toESM(require("fs"));
+var os2 = __toESM(require("os"));
+var path2 = __toESM(require("path"));
+var DEFAULT_EXECUTABLE = "opencode";
+var COMMON_BIN_DIRS2 = [".opencode/bin", ".local/bin", "bin"];
+function identifyOpenCodeCli(helpOutput) {
+  if (/\bOpenCode command line interface\b/i.test(helpOutput)) return "v2";
+  if (/OpenCode 2\.0 preview command line interface/i.test(helpOutput)) return "v2-preview";
+  if (/start opencode tui/i.test(helpOutput)) return "stable";
+  return null;
+}
+function isAbsoluteExecutablePath(executable, platform = process.platform) {
+  return (platform === "win32" ? path2.win32 : path2.posix).isAbsolute(executable);
+}
+function executableNames(executable, platform, environment) {
+  if (platform !== "win32" || path2.win32.extname(executable)) return [executable];
+  const extensions = (environment.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
+  return extensions.map((extension2) => `${executable}${extension2}`);
+}
+function firstExecutable(candidates) {
+  for (const candidate of candidates) {
+    try {
+      if (!fs.statSync(candidate).isFile()) continue;
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return candidate;
+    } catch (e) {
+      continue;
+    }
+  }
+  return null;
+}
+function findExecutableOnPath(executable, options = {}) {
+  var _a, _b;
+  const platform = (_a = options.platform) != null ? _a : process.platform;
+  const environment = (_b = options.environment) != null ? _b : process.env;
+  const pathApi2 = platform === "win32" ? path2.win32 : path2.posix;
+  const names = executableNames(executable, platform, environment);
+  if (isAbsoluteExecutablePath(executable, platform)) return firstExecutable(names);
+  const environmentPath = environment.PATH || (platform === "win32" ? environment.Path : void 0) || "";
+  const candidates = environmentPath.split(pathApi2.delimiter).filter(Boolean).flatMap((directory) => names.map((name) => pathApi2.join(directory, name)));
+  return firstExecutable(candidates);
+}
+function versionDirectories(versionsDirectory, pathApi2) {
+  try {
+    const versions = fs.readdirSync(versionsDirectory, { withFileTypes: true, encoding: "utf8" });
+    return versions.filter((entry) => entry.isDirectory()).sort((left, right) => right.name.localeCompare(left.name, void 0, { numeric: true })).map((entry) => pathApi2.join(versionsDirectory, entry.name));
+  } catch (e) {
+    return [];
+  }
+}
+function nvmBinDirectories(homeDirectory) {
+  const versionsDirectory = path2.posix.join(homeDirectory, ".nvm", "versions", "node");
+  return versionDirectories(versionsDirectory, path2.posix).map((directory) => path2.posix.join(directory, "bin"));
+}
+function resolveOpencodeExecutable(configuredPath, options = {}) {
+  var _a, _b, _c, _d, _e;
+  const platform = (_a = options.platform) != null ? _a : process.platform;
+  const environment = (_b = options.environment) != null ? _b : process.env;
+  const pathApi2 = platform === "win32" ? path2.win32 : path2.posix;
+  const homeDirectory = (_c = options.homeDirectory) != null ? _c : os2.homedir();
+  const configuredExecutable = configuredPath.trim();
+  const executable = configuredExecutable.startsWith("~/") || configuredExecutable.startsWith("~\\") ? pathApi2.join(homeDirectory, configuredExecutable.slice(2)) : configuredExecutable || DEFAULT_EXECUTABLE;
+  const names = executableNames(executable, platform, environment);
+  if (isAbsoluteExecutablePath(executable, platform)) {
+    return (_d = findExecutableOnPath(executable, { platform, environment })) != null ? _d : executable;
+  }
+  const fromPath = findExecutableOnPath(executable, { platform, environment });
+  if (fromPath) return fromPath;
+  const localDirectories = [
+    ...COMMON_BIN_DIRS2.map((directory) => pathApi2.join(homeDirectory, directory)),
+    ...platform === "win32" && environment.NVM_SYMLINK ? [environment.NVM_SYMLINK] : [],
+    ...platform === "win32" ? environment.NVM_HOME ? versionDirectories(environment.NVM_HOME, path2.win32) : [] : nvmBinDirectories(homeDirectory)
+  ];
+  const localCandidates = localDirectories.flatMap(
+    (directory) => names.map((name) => pathApi2.join(directory, name))
+  );
+  return (_e = firstExecutable(localCandidates)) != null ? _e : executable;
+}
+
+// src/modules/opencodeService.ts
+var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+var RUNE_MIN_MAJOR = 2;
+var RUNE_MIN_MINOR = 6;
+var SAFE_SESSION_ID_RE = /^ses_[\w-]+$/;
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isLoopbackHttpUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:") return false;
+    if (parsed.username || parsed.password) return false;
+    return LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch (e) {
+    return false;
+  }
+}
+function normalizeServiceUrl(rawUrl) {
+  return rawUrl.trim().replace(/\/+$/, "");
+}
+function parseServiceRecord(rawJson) {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch (e) {
+    throw new Error("OpenCode service state file contains invalid JSON.");
+  }
+  if (!isRecord(parsed)) {
+    throw new Error("OpenCode service state must be a JSON object.");
+  }
+  const rawUrl = typeof parsed.url === "string" ? normalizeServiceUrl(parsed.url) : "";
+  if (!rawUrl || !isLoopbackHttpUrl(rawUrl)) {
+    throw new Error("OpenCode service URL must be a local loopback http:// address.");
+  }
+  if (typeof parsed.password !== "string" || !parsed.password.trim()) {
+    throw new Error("OpenCode service state is missing authentication credentials.");
+  }
+  const version2 = typeof parsed.version === "string" ? parsed.version.trim() : "";
+  const pid = typeof parsed.pid === "number" && Number.isFinite(parsed.pid) ? parsed.pid : 0;
+  const id = typeof parsed.id === "string" && parsed.id.trim() ? parsed.id.trim() : void 0;
+  return {
+    id,
+    version: version2,
+    url: rawUrl,
+    pid,
+    password: parsed.password
+  };
+}
+function isRuneCapableVersion(version2) {
+  const match = version2.trim().match(/^v?(\d+)\.(\d+)(?:\.(\d+))?/i);
+  if (!match) return false;
+  const major = Number.parseInt(match[1], 10);
+  const minor = Number.parseInt(match[2], 10);
+  if (major > RUNE_MIN_MAJOR) return true;
+  return major === RUNE_MIN_MAJOR && minor >= RUNE_MIN_MINOR;
+}
+function hasRuneWebMarkers(indexHtml) {
+  return /\bboot\.js\b/i.test(indexHtml) && /\bapp_bg\.wasm\b/i.test(indexHtml);
+}
+function buildBasicAuthHeader(password) {
+  return `Basic ${Buffer.from(`opencode:${password}`, "utf8").toString("base64")}`;
+}
+function resolveServiceStateCandidates(options = {}) {
+  var _a, _b, _c, _d, _e, _f, _g;
+  const platform = (_a = options.platform) != null ? _a : process.platform;
+  const env = (_b = options.environment) != null ? _b : process.env;
+  const home = (_c = options.homeDirectory) != null ? _c : os3.homedir();
+  const pathApi2 = platform === "win32" ? path3.win32 : path3.posix;
+  const explicitXdgStateHome = (_e = (_d = options.configuredEnvironment) == null ? void 0 : _d.XDG_STATE_HOME) == null ? void 0 : _e.trim();
+  if (explicitXdgStateHome) {
+    return [pathApi2.join(explicitXdgStateHome, "opencode", "service.json")];
+  }
+  const candidates = [];
+  const pushUnique = (candidate) => {
+    if (!candidate) return;
+    if (!candidates.includes(candidate)) candidates.push(candidate);
+  };
+  const xdgStateHome = (_f = env.XDG_STATE_HOME) == null ? void 0 : _f.trim();
+  if (xdgStateHome) {
+    pushUnique(pathApi2.join(xdgStateHome, "opencode", "service.json"));
+  }
+  if (platform === "win32") {
+    const localAppData = (_g = env.LOCALAPPDATA) == null ? void 0 : _g.trim();
+    if (localAppData) {
+      pushUnique(pathApi2.join(localAppData, "opencode", "service.json"));
+    }
+    pushUnique(pathApi2.join(home, ".local", "state", "opencode", "service.json"));
+    return candidates;
+  }
+  pushUnique(pathApi2.join(home, ".local", "state", "opencode", "service.json"));
+  if (platform === "darwin") {
+    pushUnique(pathApi2.join(home, "Library", "Application Support", "opencode", "service.json"));
+  }
+  return candidates;
+}
+function loopbackHttpRequest(options) {
+  return new Promise((resolve5, reject) => {
+    var _a, _b, _c;
+    let parsed;
+    try {
+      parsed = new URL(options.url);
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error("Invalid URL"));
+      return;
+    }
+    if (!isLoopbackHttpUrl(parsed.origin)) {
+      reject(new Error("Refusing non-loopback HTTP request."));
+      return;
+    }
+    const payload = options.body !== void 0 ? Buffer.from(options.body, "utf8") : void 0;
+    const headers = { ...(_a = options.headers) != null ? _a : {} };
+    if (payload !== void 0 && !headers["Content-Length"]) {
+      headers["Content-Length"] = String(payload.byteLength);
+    }
+    const req = http.request({
+      hostname: parsed.hostname,
+      port: parsed.port ? Number.parseInt(parsed.port, 10) : 80,
+      path: `${parsed.pathname}${parsed.search}`,
+      method: (_b = options.method) != null ? _b : "GET",
+      headers
+    }, (res) => {
+      const chunks = [];
+      res.on("data", (chunk) => {
+        chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
+      });
+      res.on("end", () => {
+        var _a2;
+        resolve5({
+          status: (_a2 = res.statusCode) != null ? _a2 : 0,
+          body: Buffer.concat(chunks).toString("utf8")
+        });
+      });
+    });
+    const timeoutMs = (_c = options.timeoutMs) != null ? _c : 2500;
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`Request timed out after ${timeoutMs}ms`));
+    });
+    req.on("error", (error) => reject(error));
+    if (payload !== void 0) req.write(payload);
+    req.end();
+  });
+}
+function defaultIsFlatpak() {
+  return fs2.existsSync("/.flatpak-info") || Boolean(process.env.FLATPAK_ID);
+}
+function readHostFileViaFlatpak(filePath) {
+  return new Promise((resolve5) => {
+    (0, import_node_child_process.execFile)("flatpak-spawn", ["--host", "cat", filePath], { timeout: 2500 }, (err, stdout) => {
+      if (err || !stdout) {
+        resolve5(null);
+        return;
+      }
+      resolve5(stdout.toString());
+    });
+  });
+}
+async function defaultReadStateFile(filePath, isFlatpak) {
+  try {
+    return fs2.readFileSync(filePath, "utf8");
+  } catch (e) {
+    if (isFlatpak) {
+      return readHostFileViaFlatpak(filePath);
+    }
+    return null;
+  }
+}
+async function discoverOpencodeService(options = {}) {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+  const platform = (_a = options.platform) != null ? _a : process.platform;
+  const homeDirectory = (_b = options.homeDirectory) != null ? _b : os3.homedir();
+  const isFlatpak = (_c = options.isFlatpak) != null ? _c : defaultIsFlatpak();
+  const mergedEnvironment = createChildEnvironment(
+    (_d = options.environment) != null ? _d : process.env,
+    (_e = options.configuredEnvironment) != null ? _e : {},
+    platform,
+    homeDirectory
+  );
+  const candidates = resolveServiceStateCandidates({
+    platform,
+    environment: mergedEnvironment,
+    configuredEnvironment: options.configuredEnvironment,
+    homeDirectory
+  });
+  const readFile = (_f = options.readFile) != null ? _f : ((filePath) => defaultReadStateFile(filePath, isFlatpak));
+  const request2 = (_g = options.request) != null ? _g : loopbackHttpRequest;
+  const timeoutMs = (_h = options.timeoutMs) != null ? _h : 2500;
+  let firstExistingPath = null;
+  let lastInvalidReason = null;
+  for (const candidate of candidates) {
+    const raw = await readFile(candidate);
+    if (raw === null) continue;
+    firstExistingPath = firstExistingPath != null ? firstExistingPath : candidate;
+    let service;
+    try {
+      service = parseServiceRecord(raw);
+    } catch (error) {
+      lastInvalidReason = error instanceof Error ? error.message : "Invalid OpenCode service state.";
+      continue;
+    }
+    let indexResponse;
+    try {
+      indexResponse = await request2({
+        url: `${service.url}/`,
+        method: "GET",
+        headers: { Authorization: buildBasicAuthHeader(service.password) },
+        timeoutMs
+      });
+    } catch (e) {
+      return {
+        status: "stopped",
+        statePath: candidate,
+        reason: "OpenCode background service is not responding."
+      };
+    }
+    if (indexResponse.status === 401 || indexResponse.status === 403) {
+      return {
+        status: "invalid",
+        statePath: candidate,
+        reason: "OpenCode background service rejected the credentials in service.json."
+      };
+    }
+    if (indexResponse.status < 200 || indexResponse.status >= 400) {
+      return {
+        status: "stopped",
+        statePath: candidate,
+        reason: `OpenCode background service returned HTTP ${indexResponse.status}.`
+      };
+    }
+    const runeCapable = isRuneCapableVersion(service.version) || hasRuneWebMarkers(indexResponse.body);
+    if (!runeCapable) {
+      return {
+        status: "unsupported",
+        statePath: candidate,
+        version: service.version || void 0,
+        reason: "Web UI requires OpenCode v2.6+ (Rune)."
+      };
+    }
+    return {
+      status: "ready",
+      service,
+      statePath: candidate,
+      runeCapable: true
+    };
+  }
+  const fallbackPath = (_i = firstExistingPath != null ? firstExistingPath : candidates[0]) != null ? _i : "";
+  if (lastInvalidReason) {
+    return {
+      status: "invalid",
+      statePath: fallbackPath,
+      reason: lastInvalidReason
+    };
+  }
+  return {
+    status: "stopped",
+    statePath: fallbackPath,
+    reason: "OpenCode background service is not running."
+  };
+}
+function defaultSpawnDetached(command, args, env, cwd) {
+  const child = (0, import_node_child_process.spawn)(command, args, {
+    cwd,
+    env,
+    stdio: "ignore",
+    detached: true,
+    windowsHide: true
+  });
+  child.on("error", (error) => {
+    console.debug("Failed to launch OpenCode background service", error);
+  });
+  child.unref();
+}
+async function startOpencodeService(options) {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+  const platform = (_a = options.platform) != null ? _a : process.platform;
+  const homeDirectory = (_b = options.homeDirectory) != null ? _b : os3.homedir();
+  const isFlatpak = (_c = options.isFlatpak) != null ? _c : defaultIsFlatpak();
+  const configuredEnv = (_d = options.configuredEnvironment) != null ? _d : {};
+  const env = createChildEnvironment(
+    (_e = options.environment) != null ? _e : process.env,
+    isFlatpak ? {} : configuredEnv,
+    platform,
+    homeDirectory
+  );
+  const executable = resolveOpencodeExecutable(options.opencodePath || "opencode", {
+    platform,
+    environment: env,
+    homeDirectory
+  });
+  const spawnDetached = (_f = options.spawnDetached) != null ? _f : defaultSpawnDetached;
+  if (isFlatpak) {
+    spawnDetached(
+      "flatpak-spawn",
+      ["--host", ...flatpakEnvironmentArgs(configuredEnv), executable, "service", "start"],
+      env,
+      options.cwd
+    );
+  } else {
+    spawnDetached(executable, ["service", "start"], env, options.cwd);
+  }
+  const pollTimeoutMs = (_g = options.pollTimeoutMs) != null ? _g : 12e3;
+  const pollIntervalMs = (_h = options.pollIntervalMs) != null ? _h : 250;
+  const deadline = Date.now() + pollTimeoutMs;
+  let lastResult = {
+    status: "stopped",
+    statePath: (_i = resolveServiceStateCandidates({
+      platform,
+      environment: env,
+      configuredEnvironment: configuredEnv,
+      homeDirectory
+    })[0]) != null ? _i : "",
+    reason: "Timed out waiting for OpenCode background service to start."
+  };
+  while (Date.now() < deadline) {
+    const result = await discoverOpencodeService(options);
+    lastResult = result;
+    if (result.status === "ready" || result.status === "unsupported") {
+      return result;
+    }
+    await (0, import_promises.setTimeout)(pollIntervalMs);
+  }
+  return lastResult;
+}
+function redactServiceForDiagnostics(result) {
+  if (result.status === "ready") {
+    return {
+      status: "ready",
+      statePath: result.statePath,
+      url: result.service.url,
+      version: result.service.version,
+      pid: result.service.pid,
+      runeCapable: result.runeCapable
+    };
+  }
+  return {
+    status: result.status,
+    statePath: result.statePath,
+    version: result.status === "unsupported" ? result.version : void 0,
+    reason: result.reason
+  };
+}
+async function fetchServiceSessionDirectory(service, sessionId, request2 = loopbackHttpRequest) {
+  if (!SAFE_SESSION_ID_RE.test(sessionId)) return null;
+  try {
+    const response = await request2({
+      url: `${service.url}/api/session/${encodeURIComponent(sessionId)}`,
+      method: "GET",
+      headers: { Authorization: buildBasicAuthHeader(service.password) },
+      timeoutMs: 3e3
+    });
+    if (response.status < 200 || response.status >= 300) return null;
+    const parsed = JSON.parse(response.body);
+    if (!isRecord(parsed) || !isRecord(parsed.data) || !isRecord(parsed.data.location)) return null;
+    return typeof parsed.data.location.directory === "string" && parsed.data.location.directory.trim() ? parsed.data.location.directory : null;
+  } catch (e) {
+    return null;
+  }
+}
+async function fetchMostRecentVaultSessionId(service, directory, request2 = loopbackHttpRequest) {
+  try {
+    const query = `/api/session?directory=${encodeURIComponent(directory)}&roots=true&limit=1&order=desc`;
+    const response = await request2({
+      url: `${service.url}${query}`,
+      method: "GET",
+      headers: { Authorization: buildBasicAuthHeader(service.password) },
+      timeoutMs: 3e3
+    });
+    if (response.status < 200 || response.status >= 300) return null;
+    const parsed = JSON.parse(response.body);
+    if (!isRecord(parsed) || !Array.isArray(parsed.data) || parsed.data.length === 0) return null;
+    const first = parsed.data[0];
+    if (!isRecord(first) || typeof first.id !== "string" || !SAFE_SESSION_ID_RE.test(first.id)) return null;
+    return first.id;
+  } catch (e) {
+    return null;
+  }
+}
+async function createServiceSessionAndPrompt(service, options, request2 = loopbackHttpRequest) {
+  const auth = buildBasicAuthHeader(service.password);
+  const created = await request2({
+    url: `${service.url}/api/session`,
+    method: "POST",
+    headers: {
+      Authorization: auth,
+      "Content-Type": "application/json",
+      "x-opencode-directory": options.directory
+    },
+    body: JSON.stringify({}),
+    timeoutMs: 5e3
+  });
+  if (created.status < 200 || created.status >= 300) {
+    throw new Error(`Unable to create OpenCode session (HTTP ${created.status}).`);
+  }
+  const parsed = JSON.parse(created.body);
+  const sessionId = isRecord(parsed) && isRecord(parsed.data) && typeof parsed.data.id === "string" ? parsed.data.id : "";
+  if (!SAFE_SESSION_ID_RE.test(sessionId)) {
+    throw new Error("OpenCode returned an invalid session ID.");
+  }
+  const sent = await request2({
+    url: `${service.url}/api/session/${encodeURIComponent(sessionId)}/prompt`,
+    method: "POST",
+    headers: {
+      Authorization: auth,
+      "Content-Type": "application/json",
+      "x-opencode-directory": options.directory
+    },
+    body: JSON.stringify({ text: options.prompt }),
+    timeoutMs: 5e3
+  });
+  if (sent.status < 200 || sent.status >= 300) {
+    throw new Error(`Unable to send prompt to OpenCode session (HTTP ${sent.status}).`);
+  }
+  return sessionId;
+}
+
+// src/utils/opencode.ts
+var import_obsidian = require("obsidian");
+var import_child_process = require("child_process");
+var fs3 = __toESM(require("fs"));
+var os4 = __toESM(require("os"));
+var path4 = __toESM(require("path"));
+var SAFE_ID_RE = /^[a-zA-Z0-9._:-]+$/;
+function safeUnlinkSync(filePath) {
+  try {
+    fs3.unlinkSync(filePath);
+  } catch (e) {
+  }
+}
+function quoteShell(token) {
+  return `'${String(token).replace(/'/g, `'\\''`)}'`;
+}
+function looksLikeJson(text) {
+  const ch = text.trimStart().charCodeAt(0);
+  return ch === 91 || ch === 123;
+}
+function isRecord2(value) {
+  return typeof value === "object" && value !== null;
+}
+function parseSession(value) {
+  var _a, _b, _c, _d;
+  if (!isRecord2(value) || typeof value.id !== "string" || typeof value.directory !== "string" || typeof value.updated !== "number") {
+    throw new Error("Session entries require string id/directory fields and a numeric updated field");
+  }
+  if (value.title !== void 0 && typeof value.title !== "string") throw new Error("Session title must be a string");
+  if (value.created !== void 0 && typeof value.created !== "number") throw new Error("Session created must be a number");
+  const projectId = (_b = (_a = value.projectId) != null ? _a : value.projectID) != null ? _b : "";
+  if (typeof projectId !== "string") throw new Error("Session projectId must be a string");
+  return {
+    id: value.id,
+    title: (_c = value.title) != null ? _c : "",
+    updated: value.updated,
+    created: (_d = value.created) != null ? _d : value.updated,
+    projectId,
+    directory: value.directory
+  };
+}
+function parseV2Session(value) {
+  if (!isRecord2(value) || !isRecord2(value.location) || !isRecord2(value.time)) {
+    throw new Error("OpenCode v2 session entries require location and time fields");
+  }
+  return parseSession({
+    id: value.id,
+    title: value.title,
+    projectID: value.projectID,
+    directory: value.location.directory,
+    created: value.time.created,
+    updated: value.time.updated
+  });
+}
+function parseStableSessionList(raw) {
+  const payload = JSON.parse(raw);
+  if (!Array.isArray(payload)) throw new Error("Expected a JSON array");
+  return payload.map(parseSession);
+}
+function parseV2SessionPage(raw) {
+  const payload = JSON.parse(raw);
+  if (!isRecord2(payload) || !Array.isArray(payload.data)) {
+    throw new Error("Expected an OpenCode v2 API response with a data array");
+  }
+  if (payload.cursor !== void 0 && !isRecord2(payload.cursor)) {
+    throw new Error("Expected OpenCode v2 cursor metadata to be an object");
+  }
+  const rawNextCursor = isRecord2(payload.cursor) ? payload.cursor.next : void 0;
+  if (rawNextCursor !== void 0 && rawNextCursor !== null && typeof rawNextCursor !== "string") {
+    throw new Error("Expected the OpenCode v2 next cursor to be a string");
+  }
+  const nextCursor = typeof rawNextCursor === "string" ? rawNextCursor : void 0;
+  const sessions = payload.data.flatMap((value) => {
+    const session = parseV2Session(value);
+    const parentID = value.parentID;
+    if (parentID !== void 0 && parentID !== null && typeof parentID !== "string") {
+      throw new Error("OpenCode v2 session parentID must be a string");
+    }
+    return parentID === void 0 || parentID === null ? [session] : [];
+  });
+  return { sessions, nextCursor };
+}
+var WINDOWS_EXEC_HOST_JS = String.raw`
+const { spawn } = require("child_process");
+let [cwd, file, ...args] = process.argv.slice(1);
+let options = { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true };
+if (/\.ps1$/i.test(file)) {
+  args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file, ...args];
+  file = "powershell.exe";
+} else if (/\.(cmd|bat)$/i.test(file)) {
+  const env = { ...process.env };
+  const tokens = [file, ...args];
+  const references = tokens.map((token, index) => {
+    const name = "OPENCODE_PLUGIN_CMD_" + index;
+    env[name] = token;
+    return '"%' + name + '%"';
+  });
+  file = process.env.ComSpec || "cmd.exe";
+  args = ["/d", "/s", "/c", '"' + references.join(" ") + '"'];
+  options = { ...options, env, windowsVerbatimArguments: true };
+}
+const child = spawn(file, args, options);
+child.stdout.pipe(process.stdout);
+child.stderr.pipe(process.stderr);
+child.on("error", (error) => {
+  console.error(error && error.message ? error.message : String(error));
+  process.exitCode = 1;
+});
+child.on("close", (code) => { process.exitCode = code == null ? 1 : code; });
+`;
+function windowsCommandReferences(tokens, env) {
+  const commandEnv = { ...env };
+  const references = tokens.map((token, index) => {
+    const name = `OPENCODE_PLUGIN_CMD_${index}`;
+    commandEnv[name] = token;
+    return `"%${name}%"`;
+  });
+  return { env: commandEnv, references };
+}
+function runExecFile(executable, args, opts) {
+  return new Promise((resolve5, reject) => {
+    var _a, _b;
+    let file = process.platform === "win32" ? (_a = findExecutableOnPath(executable, { platform: "win32", environment: opts.env })) != null ? _a : executable : executable;
+    let fileArgs = args;
+    let execOptions = opts;
+    if (process.platform === "win32") {
+      const target = file;
+      file = (_b = findExecutableOnPath("node.exe", { platform: "win32", environment: opts.env })) != null ? _b : "node.exe";
+      fileArgs = ["-e", WINDOWS_EXEC_HOST_JS, opts.cwd, target, ...args];
+      execOptions = { ...opts, windowsHide: true };
+    }
+    (0, import_child_process.execFile)(file, fileArgs, execOptions, (err, stdout, stderr) => {
+      var _a2, _b2;
+      if (err) {
+        const failure = err instanceof Error ? err : new Error(typeof err === "string" ? err : "exec failed");
+        if (stderr) failure.stderr = stderr.toString();
+        reject(failure);
+      } else {
+        resolve5({ stdout: (_a2 = stdout == null ? void 0 : stdout.toString()) != null ? _a2 : "", stderr: (_b2 = stderr == null ? void 0 : stderr.toString()) != null ? _b2 : "" });
+      }
+    });
+  });
+}
+var OpencodeError = class extends Error {
+  constructor(message, cause) {
+    super(message);
+    this.name = new.target.name;
+    this.cause = cause;
+  }
+};
+var CliNotFoundError = class extends OpencodeError {
+  constructor(executable, cause) {
+    super(`OpenCode executable was not found: ${executable}`, cause);
+  }
+};
+var CliPermissionError = class extends OpencodeError {
+  constructor(executable, cause) {
+    super(`OpenCode executable could not be run due to a permission error: ${executable}`, cause);
+  }
+};
+var UnsupportedCliError = class extends OpencodeError {
+  constructor(cause) {
+    super("This OpenCode CLI does not support session listing.", cause);
+  }
+};
+var IncompatibleCliError = class extends OpencodeError {
+  constructor(detectedCli, cause) {
+    super(`The configured executable is ${detectedCli}. This plugin requires OpenCode.`, cause);
+    this.detectedCli = detectedCli;
+  }
+};
+var CliCommandError = class extends OpencodeError {
+  constructor(message, cause) {
+    super(message, cause);
+  }
+};
+var MalformedCliOutputError = class extends OpencodeError {
+  constructor(cause) {
+    super("OpenCode returned malformed session data.", cause);
+  }
+};
+function errorCode(error) {
+  return typeof error === "object" && error !== null && "code" in error ? String(error.code) : void 0;
+}
+function errorDetails(error) {
+  if (typeof error !== "object" || error === null) return String(error);
+  const stderrValue = "stderr" in error ? error.stderr : void 0;
+  const stderr = typeof stderrValue === "string" ? stderrValue : "";
+  const message = error instanceof Error ? error.message : "Unknown error";
+  return `${message}
+${stderr}`.trim();
+}
+var OPERATION_LABELS = {
+  "session-list": "session listing",
+  "compatibility-check": "compatibility check"
+};
+function classifyOperationError(error, executable, operation) {
+  const code = errorCode(error);
+  const details = errorDetails(error);
+  if (code === "ENOENT" || /\bENOENT\b|(?:command |executable )?not found/i.test(details)) {
+    return new CliNotFoundError(executable, error);
+  }
+  if (code === "EACCES" || code === "EPERM" || /\bEACCES\b|\bEPERM\b|permission denied/i.test(details) || details.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
+    return new CliPermissionError(executable, error);
+  }
+  if (/unrecognized flag|unknown (?:option|command)|no such command/i.test(details)) {
+    return operation === "session-list" ? new UnsupportedCliError(error) : new IncompatibleCliError("an unsupported CLI", error);
+  }
+  return new CliCommandError(`OpenCode ${OPERATION_LABELS[operation]} failed: ${details || "unknown command error"}`, error);
+}
+async function runSessionCommand(context, args) {
+  let raw = "";
+  let stderrText = "";
+  try {
+    if (context.isFlatpak) {
+      const tmpFile = path4.join(os4.tmpdir(), `opencode-sessions-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+      const shellCmd = `${[context.executable, ...args].map(quoteShell).join(" ")} > ${quoteShell(tmpFile)}`;
+      const result = await runExecFile("flatpak-spawn", [
+        "--host",
+        ...flatpakEnvironmentArgs(context.environmentVariables),
+        "sh",
+        "-c",
+        shellCmd
+      ], { cwd: context.cwd, env: context.env });
+      stderrText = result.stderr;
+      try {
+        raw = fs3.readFileSync(tmpFile, "utf-8");
+      } finally {
+        safeUnlinkSync(tmpFile);
+      }
+    } else {
+      const result = await runExecFile(context.executable, args, { cwd: context.cwd, env: context.env });
+      raw = result.stdout || "";
+      stderrText = result.stderr || "";
+      if (!raw.trim() && looksLikeJson(stderrText)) {
+        raw = stderrText;
+        stderrText = "";
+      }
+    }
+  } catch (error) {
+    console.error("Failed to query OpenCode:", error);
+    throw classifyOperationError(error, context.executable, "session-list");
+  }
+  const trimmed = raw.trim();
+  if (trimmed) return trimmed;
+  if (stderrText.trim()) {
+    throw classifyOperationError(new Error(stderrText.trim()), context.executable, "session-list");
+  }
+  throw new MalformedCliOutputError(new Error("OpenCode returned no JSON output"));
+}
+async function listStableSessions(run) {
+  return parseStableSessionList(await run(["session", "list", "--format", "json"]));
+}
+async function listV2Sessions(run, directory) {
+  const sessions = [];
+  const seenCursors = /* @__PURE__ */ new Set();
+  let cursor;
+  do {
+    const query = `/api/session?directory=${encodeURIComponent(directory)}&roots=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+    const page = parseV2SessionPage(await run(["api", "get", query]));
+    sessions.push(...page.sessions);
+    cursor = page.nextCursor;
+    if (cursor && seenCursors.has(cursor)) {
+      throw new Error("OpenCode v2 returned a repeated session cursor");
+    }
+    if (cursor) seenCursors.add(cursor);
+  } while (cursor);
+  return sessions;
+}
+var ExportTooLargeError = class extends Error {
+  constructor(sessionId) {
+    super(`Session ${sessionId} is too large to export`);
+    this.name = "ExportTooLargeError";
+  }
+};
+var OpencodeClient = class {
+  constructor(opencodePath, cwd, environmentVariables = {}) {
+    this.opencodePath = opencodePath;
+    this.cwd = cwd;
+    this.environmentVariables = environmentVariables;
+    this.statusUpdatedAfter = Date.now();
+  }
+  resolvePath(environment = process.env) {
+    return resolveOpencodeExecutable(this.opencodePath, { environment });
+  }
+  commandRunner() {
+    const isFlatpak = fs3.existsSync("/.flatpak-info") || !!process.env.FLATPAK_ID;
+    const env = createChildEnvironment(process.env, isFlatpak ? {} : this.environmentVariables);
+    return (args) => runSessionCommand({
+      executable: this.resolvePath(env),
+      cwd: this.cwd,
+      env,
+      isFlatpak,
+      environmentVariables: this.environmentVariables
+    }, args);
+  }
+  async checkCompatibility() {
+    const isFlatpak = fs3.existsSync("/.flatpak-info") || !!process.env.FLATPAK_ID;
+    const env = createChildEnvironment(process.env, isFlatpak ? {} : this.environmentVariables);
+    const executable = this.resolvePath(env);
+    let command = executable;
+    let args = ["--help"];
+    if (isFlatpak) {
+      command = "flatpak-spawn";
+      args = ["--host", ...flatpakEnvironmentArgs(this.environmentVariables), executable, ...args];
+    }
+    let result;
+    try {
+      result = await runExecFile(command, args, { cwd: this.cwd, env });
+    } catch (error) {
+      throw classifyOperationError(error, executable, "compatibility-check");
+    }
+    const output = `${result.stdout}
+${result.stderr}`;
+    const generation = identifyOpenCodeCli(output);
+    if (generation) return { generation, executable };
+    const detectedCli = /\bCodex CLI\b/i.test(output) ? "Codex CLI" : "an unsupported CLI";
+    throw new IncompatibleCliError(detectedCli);
+  }
+  async listSessions(generation = "stable") {
+    const run = this.commandRunner();
+    try {
+      return generation === "stable" ? await listStableSessions(run) : await listV2Sessions(run, this.cwd);
+    } catch (error) {
+      if (error instanceof OpencodeError) throw error;
+      throw new MalformedCliOutputError(error);
+    }
+  }
+  async requireSession(sessionId, generation) {
+    if (!SAFE_ID_RE.test(sessionId)) throw new Error("Invalid session ID");
+    const session = generation === "v2" ? parseV2Session(JSON.parse(await this.commandRunner()(["api", "get", `/api/session/${sessionId}`])).data) : (await this.listSessions(generation)).find((entry) => entry.id === sessionId);
+    if (!session || session.id !== sessionId) throw new Error("The referenced OpenCode session is unavailable on this machine.");
+    if (path4.resolve(session.directory) === path4.resolve(this.cwd)) return;
+    try {
+      if (fs3.realpathSync(session.directory) === fs3.realpathSync(this.cwd)) return;
+    } catch (e) {
+    }
+    throw new Error("The session's working directory differs from the link. Copy a new session link.");
+  }
+  async listActiveSessions() {
+    const run = this.commandRunner();
+    try {
+      const activePayload = JSON.parse(await run(["api", "get", "/api/session/active"]));
+      if (!isRecord2(activePayload) || !isRecord2(activePayload.data)) {
+        throw new Error("Expected an OpenCode v2 active-session response");
+      }
+      const sessionIds = Object.entries(activePayload.data).flatMap(
+        ([id, state]) => SAFE_ID_RE.test(id) && isRecord2(state) && state.type === "running" ? [id] : []
+      );
+      return await Promise.all(sessionIds.map(async (id) => {
+        const payload = JSON.parse(await run(["api", "get", `/api/session/${id}`]));
+        if (!isRecord2(payload) || !isRecord2(payload.data) || !isRecord2(payload.data.location) || typeof payload.data.location.directory !== "string") {
+          throw new Error(`Expected a location for active session ${id}`);
+        }
+        return { id, directory: payload.data.location.directory };
+      }));
+    } catch (error) {
+      if (error instanceof OpencodeError) throw error;
+      throw new MalformedCliOutputError(error);
+    }
+  }
+  async listSessionChangedFiles(sessionId) {
+    if (!SAFE_ID_RE.test(sessionId)) throw new Error(`Invalid session ID: ${sessionId}`);
+    try {
+      const run = this.commandRunner();
+      const payload = JSON.parse(await run([
+        "api",
+        "get",
+        `/api/session/${sessionId}/diff?context=0`
+      ]));
+      if (!isRecord2(payload) || !Array.isArray(payload.data)) {
+        throw new Error("Expected an OpenCode v2 session-diff response");
+      }
+      const files = payload.data.map((entry) => {
+        if (!isRecord2(entry) || typeof entry.file !== "string") {
+          throw new Error("Expected every OpenCode v2 diff entry to have a file path");
+        }
+        return entry.file;
+      });
+      return files.length > 0 ? files : await this.listCurrentTurnToolFiles(sessionId, run);
+    } catch (error) {
+      if (error instanceof OpencodeError) throw error;
+      throw new MalformedCliOutputError(error);
+    }
+  }
+  async listCurrentTurnToolFiles(sessionId, run) {
+    const files = /* @__PURE__ */ new Set();
+    const seenCursors = /* @__PURE__ */ new Set();
+    let cursor;
+    let firstMessage = true;
+    do {
+      const query = `/api/session/${sessionId}/message?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : "&order=desc"}`;
+      const payload = JSON.parse(await run(["api", "get", query]));
+      if (!isRecord2(payload) || !Array.isArray(payload.data)) {
+        throw new Error("Expected an OpenCode v2 message response");
+      }
+      for (const message of payload.data) {
+        if (!isRecord2(message) || typeof message.type !== "string") {
+          throw new Error("Expected every OpenCode v2 message to have a type");
+        }
+        if (message.type === "user" || message.type === "shell" || message.type === "idle" && !firstMessage) {
+          return Array.from(files);
+        }
+        firstMessage = false;
+        if (message.type !== "assistant") continue;
+        if (!Array.isArray(message.content)) throw new Error("Expected assistant message content");
+        for (const part of message.content) {
+          if (!isRecord2(part) || part.type !== "tool" || !["edit", "write", "apply_patch", "patch"].includes(String(part.name)) || !isRecord2(part.state) || part.state.status !== "completed" || !isRecord2(part.state.metadata)) continue;
+          const changedFiles = part.state.metadata.files;
+          if (!Array.isArray(changedFiles)) continue;
+          for (const file of changedFiles) {
+            if (isRecord2(file) && typeof file.file === "string" && file.file.trim()) files.add(file.file);
+          }
+        }
+      }
+      if (payload.cursor !== void 0 && !isRecord2(payload.cursor)) {
+        throw new Error("Expected OpenCode v2 message cursor metadata");
+      }
+      const next = isRecord2(payload.cursor) ? payload.cursor.next : void 0;
+      if (next !== void 0 && next !== null && typeof next !== "string") {
+        throw new Error("Expected OpenCode v2 message cursor to be a string");
+      }
+      cursor = typeof next === "string" && next ? next : void 0;
+      if (cursor && seenCursors.has(cursor)) throw new Error("OpenCode v2 returned a repeated message cursor");
+      if (cursor) seenCursors.add(cursor);
+    } while (cursor);
+    return Array.from(files);
+  }
+  async listRecentlyUpdatedSessions() {
+    const updatedAfter = this.statusUpdatedAfter;
+    const requestStartedAt = Date.now();
+    try {
+      const query = `/api/session?directory=${encodeURIComponent(this.cwd)}&limit=5&order=desc`;
+      const page = parseV2SessionPage(await this.commandRunner()(["api", "get", query]));
+      this.statusUpdatedAfter = requestStartedAt;
+      return page.sessions.filter((session) => session.updated >= updatedAfter).map(({ id, directory }) => ({ id, directory }));
+    } catch (error) {
+      if (error instanceof OpencodeError) throw error;
+      throw new MalformedCliOutputError(error);
+    }
+  }
+  async exportSession(sessionId, generation = "stable") {
+    try {
+      return await this.exportSessionStreamed(sessionId, generation);
+    } catch (error) {
+      if (error instanceof ExportTooLargeError) {
+        console.warn("Session too large to preview:", sessionId);
+        throw error;
+      }
+      console.error("Failed to export session:", error);
+      new import_obsidian.Notice(`Failed to export session ${sessionId}`);
+      return null;
+    }
+  }
+  exportSessionStreamed(sessionId, generation, maxBytes = 200 * 1024 * 1024) {
+    return new Promise((resolve5, reject) => {
+      if (!SAFE_ID_RE.test(sessionId)) {
+        reject(new Error(`Invalid session ID: ${sessionId}`));
+        return;
+      }
+      const tmpFile = path4.join(os4.tmpdir(), `opencode-export-${sessionId}-${Date.now()}.json`);
+      let cleanedUp = false;
+      const cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        safeUnlinkSync(tmpFile);
+      };
+      const isFlatpak = fs3.existsSync("/.flatpak-info") || process.env.FLATPAK_ID;
+      const exportEnv = createChildEnvironment(process.env, isFlatpak ? {} : this.environmentVariables);
+      const exportArgs = generation === "v2" ? ["session", "export", sessionId] : ["export", sessionId];
+      let command = [this.resolvePath(exportEnv), ...exportArgs].map(quoteShell).join(" ") + ` > ${quoteShell(tmpFile)} 2>/dev/null`;
+      if (isFlatpak) {
+        const environmentArgs = flatpakEnvironmentArgs(this.environmentVariables).map(quoteShell).join(" ");
+        command = `flatpak-spawn --host${environmentArgs ? ` ${environmentArgs}` : ""} ${command}`;
+      }
+      let child;
+      if (process.platform === "win32") {
+        const configuredExecutable = this.resolvePath(exportEnv);
+        const commandTokens = /\.ps1$/i.test(configuredExecutable) ? ["powershell.exe", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", configuredExecutable, ...exportArgs] : [configuredExecutable, ...exportArgs];
+        const windowsCommand = windowsCommandReferences([...commandTokens, tmpFile], exportEnv);
+        const tmpFileRef = windowsCommand.references.at(-1);
+        const commandLine = `${windowsCommand.references.slice(0, -1).join(" ")} > ${tmpFileRef} 2>NUL`;
+        child = (0, import_child_process.spawn)(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", `"${commandLine}"`], {
+          cwd: this.cwd,
+          env: windowsCommand.env,
+          windowsHide: true,
+          windowsVerbatimArguments: true
+        });
+      } else {
+        child = (0, import_child_process.spawn)(command, [], {
+          cwd: this.cwd,
+          env: exportEnv,
+          shell: true
+        });
+      }
+      child.on("error", (err) => {
+        cleanup();
+        reject(err);
+      });
+      child.on("close", (code) => {
+        if (code !== 0) {
+          cleanup();
+          reject(new Error(`Export exited with code ${code}`));
+          return;
+        }
+        try {
+          const stats = fs3.statSync(tmpFile);
+          if (stats.size > maxBytes) {
+            cleanup();
+            reject(new ExportTooLargeError(sessionId));
+            return;
+          }
+          const stdout = fs3.readFileSync(tmpFile, "utf-8");
+          cleanup();
+          const data = JSON.parse(stdout);
+          resolve5(data);
+        } catch (parseError) {
+          cleanup();
+          reject(parseError instanceof Error ? parseError : new Error(String(parseError)));
+        }
+      });
+    });
+  }
+  async deleteSession(sessionId) {
+    if (!SAFE_ID_RE.test(sessionId)) {
+      console.error("Refusing to delete invalid session ID:", sessionId);
+      return false;
+    }
+    try {
+      const isFlatpak = fs3.existsSync("/.flatpak-info") || process.env.FLATPAK_ID;
+      const env = createChildEnvironment(process.env, isFlatpak ? {} : this.environmentVariables);
+      let executable = this.resolvePath(env);
+      let args = ["session", "delete", sessionId];
+      if (isFlatpak) {
+        args = ["--host", ...flatpakEnvironmentArgs(this.environmentVariables), executable, ...args];
+        executable = "flatpak-spawn";
+      }
+      await runExecFile(executable, args, { cwd: this.cwd, env });
+      return true;
+    } catch (error) {
+      console.error("Failed to delete session:", error);
+      return false;
+    }
+  }
+};
+
 // src/settingsTab.ts
 var environmentVariableFormat = "NAME=value";
 var environmentVariableExample = [
@@ -20140,13 +21190,26 @@ var environmentVariableExample = [
   "GIT_EDITOR=/usr/bin/nvim",
   "OPENCODE_DISABLE_TERMINAL_TITLE=1"
 ].join("\n");
-var OpencodeSettingTab = class extends import_obsidian.PluginSettingTab {
+var DEFAULT_VIEW_OPTIONS = {
+  terminal: "Terminal",
+  web: "Web UI",
+  "last-used": "Last used"
+};
+function isDefaultViewSetting(value) {
+  return value === "terminal" || value === "web" || value === "last-used";
+}
+var OpencodeSettingTab = class extends import_obsidian2.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
   }
   getSettingDefinitions() {
     return [
+      {
+        name: "Default view",
+        desc: "Choose whether opencode opens in the integrated terminal, the embedded rune web UI (opencode v2.6+), or the last used surface.",
+        control: { type: "dropdown", key: "defaultView", options: DEFAULT_VIEW_OPTIONS }
+      },
       {
         name: "Opencode path",
         desc: "Leave empty to auto-detect opencode, or enter an executable name, ~/ path, or full path.",
@@ -20198,6 +21261,8 @@ var OpencodeSettingTab = class extends import_obsidian.PluginSettingTab {
   }
   getControlValue(key) {
     switch (key) {
+      case "defaultView":
+        return this.plugin.settings.defaultView;
       case "opencodePath":
         return this.plugin.settings.opencodePath;
       case "defaultWorkingDirectory":
@@ -20218,6 +21283,9 @@ var OpencodeSettingTab = class extends import_obsidian.PluginSettingTab {
   }
   async setControlValue(key, value) {
     switch (key) {
+      case "defaultView":
+        if (isDefaultViewSetting(value)) this.plugin.settings.defaultView = value;
+        break;
       case "opencodePath":
         if (typeof value === "string") this.plugin.settings.opencodePath = value.trim();
         break;
@@ -20247,19 +21315,26 @@ var OpencodeSettingTab = class extends import_obsidian.PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
-    new import_obsidian.Setting(containerEl).setName("Opencode path").setDesc("Leave empty to auto-detect opencode, or enter an executable name, ~/ path, or full path.").addText(
+    new import_obsidian2.Setting(containerEl).setName("Default view").setDesc("Choose whether opencode opens in the integrated terminal, the embedded rune web UI (opencode v2.6+), or the last used surface.").addDropdown(
+      (dropdown) => dropdown.addOptions(DEFAULT_VIEW_OPTIONS).setValue(this.plugin.settings.defaultView).onChange(async (value) => {
+        if (!isDefaultViewSetting(value)) return;
+        this.plugin.settings.defaultView = value;
+        await this.plugin.saveSettings();
+      })
+    );
+    new import_obsidian2.Setting(containerEl).setName("Opencode path").setDesc("Leave empty to auto-detect opencode, or enter an executable name, ~/ path, or full path.").addText(
       (text) => text.setPlaceholder("Opencode").setValue(this.plugin.settings.opencodePath).onChange(async (value) => {
         this.plugin.settings.opencodePath = value.trim();
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Default working directory").setDesc("Default directory to start opencode in. Leave empty to use the vault root.").addText(
+    new import_obsidian2.Setting(containerEl).setName("Default working directory").setDesc("Default directory to start opencode in. Leave empty to use the vault root.").addText(
       (text) => text.setPlaceholder("/path/to/project").setValue(this.plugin.settings.defaultWorkingDirectory).onChange(async (value) => {
         this.plugin.settings.defaultWorkingDirectory = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Environment variables").setDesc(`One environment variable per line in ${environmentVariableFormat} format. Values are literal; empty values are allowed.`).addTextArea((text) => {
+    new import_obsidian2.Setting(containerEl).setName("Environment variables").setDesc(`One environment variable per line in ${environmentVariableFormat} format. Values are literal; empty values are allowed.`).addTextArea((text) => {
       text.setPlaceholder(environmentVariableExample).setValue(serializeEnvironmentVariables(this.plugin.settings.environmentVariables)).onChange(async (value) => {
         try {
           const variables = parseEnvironmentVariables(value);
@@ -20273,30 +21348,87 @@ var OpencodeSettingTab = class extends import_obsidian.PluginSettingTab {
       });
       text.inputEl.rows = 5;
     });
-    new import_obsidian.Setting(containerEl).setName("Terminal font size").setDesc("Font size for the integrated terminal.").addSlider(
+    new import_obsidian2.Setting(containerEl).setName("Terminal font size").setDesc("Font size for the integrated terminal.").addSlider(
       (slider) => slider.setLimits(8, 32, 1).setValue(this.plugin.settings.terminalFontSize).onChange(async (value) => {
         this.plugin.settings.terminalFontSize = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Terminal font family").setDesc("Font family for the integrated terminal.").addText(
+    new import_obsidian2.Setting(containerEl).setName("Terminal font family").setDesc("Font family for the integrated terminal.").addText(
       (text) => text.setPlaceholder("Monospace").setValue(this.plugin.settings.terminalFontFamily).onChange(async (value) => {
         this.plugin.settings.terminalFontFamily = value || "monospace";
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("New session arguments").setDesc("Additional arguments to pass when starting a new opencode session (e.g. --model provider/model).").addText(
+    new import_obsidian2.Setting(containerEl).setName("New session arguments").setDesc("Additional arguments to pass when starting a new opencode session (e.g. --model provider/model).").addText(
       (text) => text.setPlaceholder("--model opencode-go/kimi-k2.6").setValue(this.plugin.settings.newSessionArgs).onChange(async (value) => {
         this.plugin.settings.newSessionArgs = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Shift + Enter for newline").setDesc("When enabled, Shift + Enter inserts a newline. The default OpenCode shortcut is Alt + Enter.").addToggle(
+    new import_obsidian2.Setting(containerEl).setName("Shift + Enter for newline").setDesc("When enabled, Shift + Enter inserts a newline. The default OpenCode shortcut is Alt + Enter.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.shiftEnterNewline).onChange(async (value) => {
         this.plugin.settings.shiftEnterNewline = value;
         await this.plugin.saveSettings();
       })
     );
+    const webStatusSetting = new import_obsidian2.Setting(containerEl).setName("Web UI service status").setDesc("Checking local opencode v2.6+ background service...");
+    const refreshWebStatus = async () => {
+      var _a, _b;
+      webStatusSetting.setDesc("Checking local opencode v2.6+ background service...");
+      const cwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
+      let cliLabel = "CLI: unknown";
+      try {
+        const compat = await new OpencodeClient(
+          this.plugin.settings.opencodePath || "opencode",
+          cwd,
+          this.plugin.settings.environmentVariables
+        ).checkCompatibility();
+        cliLabel = `CLI: ${compat.generation}`;
+      } catch (e) {
+        cliLabel = "CLI: unavailable";
+      }
+      const discovery = await discoverOpencodeService({
+        configuredEnvironment: this.plugin.settings.environmentVariables
+      });
+      const diagnostics = redactServiceForDiagnostics(discovery);
+      if (diagnostics.status === "ready") {
+        const versionLabel = diagnostics.version ? ` v${diagnostics.version}` : "";
+        webStatusSetting.setDesc(`${cliLabel} | Background service running on ${diagnostics.url}${versionLabel}.`);
+      } else if (diagnostics.status === "unsupported") {
+        webStatusSetting.setDesc(`${cliLabel} | ${(_a = diagnostics.reason) != null ? _a : "Web UI requires OpenCode v2.6+."}`);
+      } else {
+        webStatusSetting.setDesc(`${cliLabel} | Background service stopped (${(_b = diagnostics.reason) != null ? _b : "not running"}).`);
+      }
+    };
+    webStatusSetting.addButton(
+      (button) => button.setButtonText("Start background service").onClick(async () => {
+        button.setDisabled(true);
+        try {
+          const cwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
+          const started = await startOpencodeService({
+            opencodePath: this.plugin.settings.opencodePath || "opencode",
+            cwd,
+            configuredEnvironment: this.plugin.settings.environmentVariables
+          });
+          if (started.status === "ready") {
+            new import_obsidian2.Notice(`OpenCode service running on ${started.service.url}`);
+            await this.plugin.reconnectWebViews();
+          } else {
+            new import_obsidian2.Notice(started.reason);
+          }
+        } finally {
+          button.setDisabled(false);
+          await refreshWebStatus();
+        }
+      })
+    ).addButton(
+      (button) => button.setButtonText("Reconnect").onClick(async () => {
+        await refreshWebStatus();
+        await this.plugin.reconnectWebViews();
+      })
+    );
+    void refreshWebStatus();
   }
 };
 
@@ -20313,7 +21445,7 @@ function hasControlCharacter(text) {
 
 // src/modules/terminalLinks.ts
 var import_node_fs = require("node:fs");
-var path2 = __toESM(require("node:path"));
+var path5 = __toESM(require("node:path"));
 
 // src/modules/xtermOsc8.ts
 function currentOsc8Link(terminal, cell) {
@@ -20337,11 +21469,11 @@ function safeWebUrl(text) {
   }
 }
 function pathApi(root) {
-  return /^[a-z]:[\\/]|^\\\\/i.test(root) ? path2.win32 : path2.posix;
+  return /^[a-z]:[\\/]|^\\\\/i.test(root) ? path5.win32 : path5.posix;
 }
 function nativePath(text, root, distro) {
   var _a;
-  if (pathApi(root) === path2.win32) {
+  if (pathApi(root) === path5.win32) {
     const mounted = /^\/mnt\/([a-z])(?:\/(.*))?$/i.exec(text);
     if (mounted) return `${mounted[1]}:\\${(_a = mounted[2]) != null ? _a : ""}`.replace(/\//g, "\\");
     return text.replace(/\//g, "\\");
@@ -20366,7 +21498,7 @@ function parseNoteTarget(text, root, distro) {
   const native = nativePath(match[1], root, distro);
   if (!native) return null;
   const api = pathApi(root);
-  if (api === path2.win32 && (/^[a-z]:[^\\]/i.test(native) || /^\\(?!\\)/.test(native))) return null;
+  if (api === path5.win32 && (/^[a-z]:[^\\]/i.test(native) || /^\\(?!\\)/.test(native))) return null;
   const line = match[2] ? Number(match[2]) : void 0;
   const column = match[3] ? Number(match[3]) : void 0;
   if (line !== void 0 && !Number.isSafeInteger(line) || column !== void 0 && !Number.isSafeInteger(column)) return null;
@@ -21260,17 +22392,51 @@ function deliverLineReference(reference, context) {
   context.paste(` @${reference.filePath}#${range}`);
   return "mention";
 }
+function formatLineReferenceText(reference) {
+  const range = reference.lineStart === reference.lineEnd ? String(reference.lineStart) : `${reference.lineStart}-${reference.lineEnd}`;
+  if (/[\s@]/.test(reference.filePath) || hasControlCharacter(reference.filePath)) {
+    return `File ${JSON.stringify(reference.filePath)} (lines ${range})`;
+  }
+  return `@${reference.filePath}#${range}`;
+}
 function activeLineReferenceCommand(context) {
   return {
     id: "reference-active-line",
-    name: "Add active line or selection to terminal",
+    name: "Add active line or selection",
     editorCheckCallback: (checking, editor, view) => {
-      var _a, _b;
+      var _a, _b, _c;
       const file = view.file;
       if (!file || file.extension !== "md") return false;
       if (checking) return true;
       const reference = captureLineReference(file.path, editor.getCursor("from"), editor.getCursor("to"));
-      const delivered = (_b = (_a = context.findTerminal()) == null ? void 0 : _a.addFileReference(reference)) != null ? _b : false;
+      const terminal = context.findTerminal();
+      const preferWeb = (_b = (_a = context.isWebTargetPreferred) == null ? void 0 : _a.call(context)) != null ? _b : false;
+      if (preferWeb) {
+        const formatted = formatLineReferenceText(reference);
+        const fallbackToClipboard = () => {
+          if (!context.copyToClipboard) {
+            context.notice("Could not insert into the web UI composer. Open a session first.");
+            return;
+          }
+          void context.copyToClipboard(formatted).then(() => context.notice("Copied line reference to clipboard. Paste it into the web UI composer, or switch to terminal for direct attachments.")).catch(() => context.notice("Unable to copy line reference to clipboard."));
+        };
+        if (context.deliverToWeb) {
+          void (async () => {
+            var _a2;
+            try {
+              await ((_a2 = context.revealWeb) == null ? void 0 : _a2.call(context));
+              const inserted = await context.deliverToWeb(reference);
+              if (!inserted) fallbackToClipboard();
+            } catch (e) {
+              fallbackToClipboard();
+            }
+          })();
+          return true;
+        }
+        fallbackToClipboard();
+        return true;
+      }
+      const delivered = (_c = terminal == null ? void 0 : terminal.addFileReference(reference)) != null ? _c : false;
       if (!delivered) {
         context.notice("Open or restart the OpenCode terminal before adding a line reference.");
         return true;
@@ -21287,16 +22453,14 @@ function activeLineReferenceCommand(context) {
 function isDragManagerDraggable(val) {
   return typeof val === "object" && val !== null;
 }
-function handleTerminalDrop(context) {
-  var _a;
+function extractObsidianDragPaths(dragManager) {
   const filesToProcess = [];
   const addPath = (file, folder = false) => {
     if (!(file == null ? void 0 : file.path)) return;
     const directory = folder || Array.isArray(file.children);
     filesToProcess.push(directory ? file.path.replace(/\/+$/, "") + "/" : file.path);
   };
-  const dragMgr = context.dragManager;
-  const draggable = dragMgr && isDragManagerDraggable(dragMgr.draggable) ? dragMgr.draggable : void 0;
+  const draggable = dragManager && isDragManagerDraggable(dragManager.draggable) ? dragManager.draggable : void 0;
   if ((draggable == null ? void 0 : draggable.type) === "file" || (draggable == null ? void 0 : draggable.type) === "folder") {
     addPath(draggable.file, draggable.type === "folder");
   } else if ((draggable == null ? void 0 : draggable.type) === "files") {
@@ -21305,28 +22469,37 @@ function handleTerminalDrop(context) {
         addPath(file);
       }
     }
-  } else if (((_a = context.dataTransfer) == null ? void 0 : _a.files) && context.dataTransfer.files.length > 0) {
-    for (let i = 0; i < context.dataTransfer.files.length; i++) {
-      const file = context.dataTransfer.files[i];
+  }
+  return filesToProcess;
+}
+function extractDroppedFilePaths(dragManager, dataTransfer) {
+  const filesToProcess = extractObsidianDragPaths(dragManager);
+  if (filesToProcess.length === 0 && (dataTransfer == null ? void 0 : dataTransfer.files) && dataTransfer.files.length > 0) {
+    for (let i = 0; i < dataTransfer.files.length; i++) {
+      const file = dataTransfer.files[i];
       if (file == null ? void 0 : file.path) {
         filesToProcess.push(file.path);
       }
     }
   }
+  return filesToProcess;
+}
+function handleTerminalDrop(context) {
+  const filesToProcess = extractDroppedFilePaths(context.dragManager, context.dataTransfer);
   if (filesToProcess.length === 0) return;
   const processTerminalDrop = (index) => {
-    var _a2, _b;
+    var _a, _b;
     if (index >= filesToProcess.length) return;
     const filePath = filesToProcess[index];
     if (filePath.endsWith("/")) {
-      (_a2 = context.terminalPaste) == null ? void 0 : _a2.call(context, ` ${filePath} `);
+      (_a = context.terminalPaste) == null ? void 0 : _a.call(context, ` ${filePath} `);
     } else {
       (_b = context.terminalInput) == null ? void 0 : _b.call(context, `@${filePath}`);
     }
     window.setTimeout(() => {
-      var _a3;
+      var _a2;
       if (!filePath.endsWith("/") && index < filesToProcess.length - 1) {
-        (_a3 = context.terminalInput) == null ? void 0 : _a3.call(context, " ");
+        (_a2 = context.terminalInput) == null ? void 0 : _a2.call(context, " ");
       }
       window.setTimeout(() => {
         processTerminalDrop(index + 1);
@@ -21335,11 +22508,11 @@ function handleTerminalDrop(context) {
   };
   if (context.onFileDrop) {
     const sendNext = (index) => {
-      var _a2, _b, _c;
+      var _a, _b, _c;
       if (index >= filesToProcess.length) return;
       const filePath = filesToProcess[index];
       if (filePath.endsWith("/")) {
-        (_a2 = context.terminalPaste) == null ? void 0 : _a2.call(context, ` ${filePath} `);
+        (_a = context.terminalPaste) == null ? void 0 : _a.call(context, ` ${filePath} `);
         if (index < filesToProcess.length - 1) {
           window.setTimeout(() => sendNext(index + 1), 75);
         }
@@ -21375,9 +22548,9 @@ var import_websocket_server = __toESM(require_websocket_server(), 1);
 var version = "2.4.2";
 
 // src/editorServer.ts
-var fs2 = __toESM(require("fs"));
-var path3 = __toESM(require("path"));
-var os2 = __toESM(require("os"));
+var fs5 = __toESM(require("fs"));
+var path6 = __toESM(require("path"));
+var os5 = __toESM(require("os"));
 var EditorServer = class {
   constructor(options = {}) {
     this.wss = null;
@@ -21385,7 +22558,7 @@ var EditorServer = class {
     this.port = 0;
     this.lockFilePath = "";
     var _a;
-    this.lockDir = options.lockDir || path3.join(os2.homedir(), ".claude", "ide");
+    this.lockDir = options.lockDir || path6.join(os5.homedir(), ".claude", "ide");
     this.publishLock = (_a = options.publishLock) != null ? _a : true;
   }
   async start(vaultRoot) {
@@ -21398,15 +22571,15 @@ var EditorServer = class {
           this.port = 0;
         }
         if (this.publishLock) {
-          if (!fs2.existsSync(this.lockDir)) {
-            fs2.mkdirSync(this.lockDir, { recursive: true });
+          if (!fs5.existsSync(this.lockDir)) {
+            fs5.mkdirSync(this.lockDir, { recursive: true });
           }
-          this.lockFilePath = path3.join(this.lockDir, `${this.port}.lock`);
+          this.lockFilePath = path6.join(this.lockDir, `${this.port}.lock`);
           const lockContent = {
             transport: "ws",
             workspaceFolders: [vaultRoot]
           };
-          fs2.writeFileSync(this.lockFilePath, JSON.stringify(lockContent, null, 2));
+          fs5.writeFileSync(this.lockFilePath, JSON.stringify(lockContent, null, 2));
         }
         resolve5(this.port);
       });
@@ -21454,8 +22627,8 @@ var EditorServer = class {
   }
   async stop() {
     return new Promise((resolve5) => {
-      if (this.lockFilePath && fs2.existsSync(this.lockFilePath)) {
-        fs2.unlinkSync(this.lockFilePath);
+      if (this.lockFilePath && fs5.existsSync(this.lockFilePath)) {
+        fs5.unlinkSync(this.lockFilePath);
       }
       this.lockFilePath = "";
       for (const client of this.clients) {
@@ -21502,25 +22675,25 @@ var EditorServer = class {
 };
 
 // src/utils/path.ts
-var path4 = __toESM(require("path"));
+var path7 = __toESM(require("path"));
 function normalizeVaultPath(filePath, vaultRoot) {
-  if (!path4.isAbsolute(filePath)) {
+  if (!path7.isAbsolute(filePath)) {
     return filePath;
   }
-  const relative4 = path4.relative(vaultRoot, filePath);
-  if (relative4.startsWith("..") || path4.isAbsolute(relative4)) {
+  const relative4 = path7.relative(vaultRoot, filePath);
+  if (relative4.startsWith("..") || path7.isAbsolute(relative4)) {
     return filePath;
   }
-  return relative4.split(path4.sep).join("/");
+  return relative4.split(path7.sep).join("/");
 }
 
 // src/modules/terminalKeyRouter.ts
-var import_obsidian2 = require("obsidian");
+var import_obsidian3 = require("obsidian");
 
 // src/modules/openCodeKeymap.ts
-var fs3 = __toESM(require("node:fs"));
-var os3 = __toESM(require("node:os"));
-var path5 = __toESM(require("node:path"));
+var fs6 = __toESM(require("node:fs"));
+var os6 = __toESM(require("node:os"));
+var path8 = __toESM(require("node:path"));
 var DEFAULT_BINDINGS = {
   leader: "ctrl+x",
   app_exit: "ctrl+c,ctrl+d,<leader>q",
@@ -21794,16 +22967,16 @@ function parseJsonc(text) {
 }
 function readConfig(file, env) {
   try {
-    let source = fs3.readFileSync(file, "utf8").replace(/\{env:([^}]+)\}/g, (_, name) => {
+    let source = fs6.readFileSync(file, "utf8").replace(/\{env:([^}]+)\}/g, (_, name) => {
       var _a;
       return (_a = env[name]) != null ? _a : "";
     });
     source = source.replace(/\{file:([^}]+)\}/g, (token, reference, offset) => {
       const lineStart = source.lastIndexOf("\n", offset - 1) + 1;
       if (source.slice(lineStart, offset).trimStart().startsWith("//")) return token;
-      const referencedFile = reference.startsWith("~/") ? path5.join(os3.homedir(), reference.slice(2)) : path5.resolve(path5.dirname(file), reference);
+      const referencedFile = reference.startsWith("~/") ? path8.join(os6.homedir(), reference.slice(2)) : path8.resolve(path8.dirname(file), reference);
       try {
-        return JSON.stringify(fs3.readFileSync(referencedFile, "utf8").trim()).slice(1, -1);
+        return JSON.stringify(fs6.readFileSync(referencedFile, "utf8").trim()).slice(1, -1);
       } catch (e) {
         return "";
       }
@@ -21820,32 +22993,32 @@ function readOverrides(file, env) {
 }
 function configFiles(cwd, env) {
   var _a;
-  const configHome = env.XDG_CONFIG_HOME || path5.join(os3.homedir(), ".config");
+  const configHome = env.XDG_CONFIG_HOME || path8.join(os6.homedir(), ".config");
   const files = [
-    path5.join(configHome, "opencode", "cli.json"),
-    path5.join(configHome, "opencode", "cli.jsonc"),
-    path5.join(configHome, "opencode", "tui.json"),
-    path5.join(configHome, "opencode", "tui.jsonc")
+    path8.join(configHome, "opencode", "cli.json"),
+    path8.join(configHome, "opencode", "cli.jsonc"),
+    path8.join(configHome, "opencode", "tui.json"),
+    path8.join(configHome, "opencode", "tui.jsonc")
   ];
   if (env.OPENCODE_TUI_CONFIG) files.push(env.OPENCODE_TUI_CONFIG);
   const ancestors = [];
-  for (let directory = path5.resolve(cwd); ; ) {
+  for (let directory = path8.resolve(cwd); ; ) {
     ancestors.unshift(directory);
-    const parent = path5.dirname(directory);
+    const parent = path8.dirname(directory);
     if (parent === directory) break;
     directory = parent;
   }
   const projectConfigFlag = (_a = env.OPENCODE_DISABLE_PROJECT_CONFIG) == null ? void 0 : _a.toLowerCase();
   if (projectConfigFlag !== "true" && projectConfigFlag !== "1") {
     for (const directory of ancestors) {
-      files.push(path5.join(directory, "tui.json"), path5.join(directory, "tui.jsonc"));
+      files.push(path8.join(directory, "tui.json"), path8.join(directory, "tui.jsonc"));
     }
     for (const directory of [...ancestors].reverse()) {
-      files.push(path5.join(directory, ".opencode", "tui.json"), path5.join(directory, ".opencode", "tui.jsonc"));
+      files.push(path8.join(directory, ".opencode", "tui.json"), path8.join(directory, ".opencode", "tui.jsonc"));
     }
   }
   if (env.OPENCODE_CONFIG_DIR) {
-    files.push(path5.join(env.OPENCODE_CONFIG_DIR, "tui.json"), path5.join(env.OPENCODE_CONFIG_DIR, "tui.jsonc"));
+    files.push(path8.join(env.OPENCODE_CONFIG_DIR, "tui.json"), path8.join(env.OPENCODE_CONFIG_DIR, "tui.jsonc"));
   }
   return files;
 }
@@ -21864,12 +23037,12 @@ function loadOpenCodeManualCopy(cwd, env = process.env, generation = "stable") {
   var _a, _b;
   const legacyFlag = /^(1|true)$/i.test((_a = env.OPENCODE_EXPERIMENTAL_DISABLE_COPY_ON_SELECT) != null ? _a : "");
   if (generation === "stable") return legacyFlag;
-  const configHome = env.XDG_CONFIG_HOME || path5.join(os3.homedir(), ".config");
+  const configHome = env.XDG_CONFIG_HOME || path8.join(os6.homedir(), ".config");
   const cliFiles = [
-    path5.join(configHome, "opencode", "cli.json"),
-    path5.join(configHome, "opencode", "cli.jsonc")
+    path8.join(configHome, "opencode", "cli.json"),
+    path8.join(configHome, "opencode", "cli.jsonc")
   ];
-  const files = cliFiles.some((file) => fs3.existsSync(file)) ? cliFiles : configFiles(cwd, env).filter((file) => !cliFiles.includes(file));
+  const files = cliFiles.some((file) => fs6.existsSync(file)) ? cliFiles : configFiles(cwd, env).filter((file) => !cliFiles.includes(file));
   let copyMode;
   for (const file of files) {
     const configured = (_b = readConfig(file, env).terminal) == null ? void 0 : _b.copy;
@@ -21880,91 +23053,9 @@ function loadOpenCodeManualCopy(cwd, env = process.env, generation = "stable") {
 }
 
 // src/modules/wslWindowsClipboard.ts
-var import_node_child_process = require("node:child_process");
+var import_node_child_process2 = require("node:child_process");
 var import_node_os = require("node:os");
 var import_node_util = require("node:util");
-
-// src/utils/opencodeExecutable.ts
-var fs4 = __toESM(require("fs"));
-var os4 = __toESM(require("os"));
-var path6 = __toESM(require("path"));
-var DEFAULT_EXECUTABLE = "opencode";
-var COMMON_BIN_DIRS2 = [".opencode/bin", ".local/bin", "bin"];
-function identifyOpenCodeCli(helpOutput) {
-  if (/\bOpenCode command line interface\b/i.test(helpOutput)) return "v2";
-  if (/OpenCode 2\.0 preview command line interface/i.test(helpOutput)) return "v2-preview";
-  if (/start opencode tui/i.test(helpOutput)) return "stable";
-  return null;
-}
-function isAbsoluteExecutablePath(executable, platform = process.platform) {
-  return (platform === "win32" ? path6.win32 : path6.posix).isAbsolute(executable);
-}
-function executableNames(executable, platform, environment) {
-  if (platform !== "win32" || path6.win32.extname(executable)) return [executable];
-  const extensions = (environment.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
-  return extensions.map((extension2) => `${executable}${extension2}`);
-}
-function firstExecutable(candidates) {
-  for (const candidate of candidates) {
-    try {
-      if (!fs4.statSync(candidate).isFile()) continue;
-      fs4.accessSync(candidate, fs4.constants.X_OK);
-      return candidate;
-    } catch (e) {
-      continue;
-    }
-  }
-  return null;
-}
-function findExecutableOnPath(executable, options = {}) {
-  var _a, _b;
-  const platform = (_a = options.platform) != null ? _a : process.platform;
-  const environment = (_b = options.environment) != null ? _b : process.env;
-  const pathApi2 = platform === "win32" ? path6.win32 : path6.posix;
-  const names = executableNames(executable, platform, environment);
-  if (isAbsoluteExecutablePath(executable, platform)) return firstExecutable(names);
-  const environmentPath = environment.PATH || (platform === "win32" ? environment.Path : void 0) || "";
-  const candidates = environmentPath.split(pathApi2.delimiter).filter(Boolean).flatMap((directory) => names.map((name) => pathApi2.join(directory, name)));
-  return firstExecutable(candidates);
-}
-function versionDirectories(versionsDirectory, pathApi2) {
-  try {
-    const versions = fs4.readdirSync(versionsDirectory, { withFileTypes: true, encoding: "utf8" });
-    return versions.filter((entry) => entry.isDirectory()).sort((left, right) => right.name.localeCompare(left.name, void 0, { numeric: true })).map((entry) => pathApi2.join(versionsDirectory, entry.name));
-  } catch (e) {
-    return [];
-  }
-}
-function nvmBinDirectories(homeDirectory) {
-  const versionsDirectory = path6.posix.join(homeDirectory, ".nvm", "versions", "node");
-  return versionDirectories(versionsDirectory, path6.posix).map((directory) => path6.posix.join(directory, "bin"));
-}
-function resolveOpencodeExecutable(configuredPath, options = {}) {
-  var _a, _b, _c, _d, _e;
-  const platform = (_a = options.platform) != null ? _a : process.platform;
-  const environment = (_b = options.environment) != null ? _b : process.env;
-  const pathApi2 = platform === "win32" ? path6.win32 : path6.posix;
-  const homeDirectory = (_c = options.homeDirectory) != null ? _c : os4.homedir();
-  const configuredExecutable = configuredPath.trim();
-  const executable = configuredExecutable.startsWith("~/") || configuredExecutable.startsWith("~\\") ? pathApi2.join(homeDirectory, configuredExecutable.slice(2)) : configuredExecutable || DEFAULT_EXECUTABLE;
-  const names = executableNames(executable, platform, environment);
-  if (isAbsoluteExecutablePath(executable, platform)) {
-    return (_d = findExecutableOnPath(executable, { platform, environment })) != null ? _d : executable;
-  }
-  const fromPath = findExecutableOnPath(executable, { platform, environment });
-  if (fromPath) return fromPath;
-  const localDirectories = [
-    ...COMMON_BIN_DIRS2.map((directory) => pathApi2.join(homeDirectory, directory)),
-    ...platform === "win32" && environment.NVM_SYMLINK ? [environment.NVM_SYMLINK] : [],
-    ...platform === "win32" ? environment.NVM_HOME ? versionDirectories(environment.NVM_HOME, path6.win32) : [] : nvmBinDirectories(homeDirectory)
-  ];
-  const localCandidates = localDirectories.flatMap(
-    (directory) => names.map((name) => pathApi2.join(directory, name))
-  );
-  return (_e = firstExecutable(localCandidates)) != null ? _e : executable;
-}
-
-// src/modules/wslWindowsClipboard.ts
 var POWERSHELL_ARGS = ["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand"];
 var MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 var BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
@@ -22039,7 +23130,7 @@ function decodeBase64Utf8(encoded) {
 function runProcess(executable, args, input) {
   return new Promise((resolve5, reject) => {
     var _a;
-    const child = (0, import_node_child_process.execFile)(executable, args, {
+    const child = (0, import_node_child_process2.execFile)(executable, args, {
       encoding: "utf8",
       maxBuffer: 32 * 1024 * 1024,
       windowsHide: true
@@ -22277,7 +23368,7 @@ var TerminalKeyRouter = class {
   registerShortcutScope(context) {
     var _a, _b, _c, _d, _e, _f, _g, _h;
     const { app, container } = context;
-    const scope = new import_obsidian2.Scope();
+    const scope = new import_obsidian3.Scope();
     const appInternals = app;
     const hotkeyManager = appInternals.hotkeyManager;
     const registeredCommandIds = ((_a = appInternals.commands) == null ? void 0 : _a.listCommands) ? new Set(appInternals.commands.listCommands().map(({ id }) => id)) : void 0;
@@ -22447,552 +23538,6 @@ var LifecycleQueue = class {
   }
 };
 
-// src/utils/opencode.ts
-var import_obsidian3 = require("obsidian");
-var import_child_process = require("child_process");
-var fs5 = __toESM(require("fs"));
-var os5 = __toESM(require("os"));
-var path7 = __toESM(require("path"));
-var SAFE_ID_RE = /^[a-zA-Z0-9._:-]+$/;
-function safeUnlinkSync(filePath) {
-  try {
-    fs5.unlinkSync(filePath);
-  } catch (e) {
-  }
-}
-function quoteShell(token) {
-  return `'${String(token).replace(/'/g, `'\\''`)}'`;
-}
-function looksLikeJson(text) {
-  const ch = text.trimStart().charCodeAt(0);
-  return ch === 91 || ch === 123;
-}
-function isRecord(value) {
-  return typeof value === "object" && value !== null;
-}
-function parseSession(value) {
-  var _a, _b, _c, _d;
-  if (!isRecord(value) || typeof value.id !== "string" || typeof value.directory !== "string" || typeof value.updated !== "number") {
-    throw new Error("Session entries require string id/directory fields and a numeric updated field");
-  }
-  if (value.title !== void 0 && typeof value.title !== "string") throw new Error("Session title must be a string");
-  if (value.created !== void 0 && typeof value.created !== "number") throw new Error("Session created must be a number");
-  const projectId = (_b = (_a = value.projectId) != null ? _a : value.projectID) != null ? _b : "";
-  if (typeof projectId !== "string") throw new Error("Session projectId must be a string");
-  return {
-    id: value.id,
-    title: (_c = value.title) != null ? _c : "",
-    updated: value.updated,
-    created: (_d = value.created) != null ? _d : value.updated,
-    projectId,
-    directory: value.directory
-  };
-}
-function parseV2Session(value) {
-  if (!isRecord(value) || !isRecord(value.location) || !isRecord(value.time)) {
-    throw new Error("OpenCode v2 session entries require location and time fields");
-  }
-  return parseSession({
-    id: value.id,
-    title: value.title,
-    projectID: value.projectID,
-    directory: value.location.directory,
-    created: value.time.created,
-    updated: value.time.updated
-  });
-}
-function parseStableSessionList(raw) {
-  const payload = JSON.parse(raw);
-  if (!Array.isArray(payload)) throw new Error("Expected a JSON array");
-  return payload.map(parseSession);
-}
-function parseV2SessionPage(raw) {
-  const payload = JSON.parse(raw);
-  if (!isRecord(payload) || !Array.isArray(payload.data)) {
-    throw new Error("Expected an OpenCode v2 API response with a data array");
-  }
-  if (payload.cursor !== void 0 && !isRecord(payload.cursor)) {
-    throw new Error("Expected OpenCode v2 cursor metadata to be an object");
-  }
-  const rawNextCursor = isRecord(payload.cursor) ? payload.cursor.next : void 0;
-  if (rawNextCursor !== void 0 && rawNextCursor !== null && typeof rawNextCursor !== "string") {
-    throw new Error("Expected the OpenCode v2 next cursor to be a string");
-  }
-  const nextCursor = typeof rawNextCursor === "string" ? rawNextCursor : void 0;
-  const sessions = payload.data.flatMap((value) => {
-    const session = parseV2Session(value);
-    const parentID = value.parentID;
-    if (parentID !== void 0 && parentID !== null && typeof parentID !== "string") {
-      throw new Error("OpenCode v2 session parentID must be a string");
-    }
-    return parentID === void 0 || parentID === null ? [session] : [];
-  });
-  return { sessions, nextCursor };
-}
-var WINDOWS_EXEC_HOST_JS = String.raw`
-const { spawn } = require("child_process");
-let [cwd, file, ...args] = process.argv.slice(1);
-let options = { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true };
-if (/\.ps1$/i.test(file)) {
-  args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file, ...args];
-  file = "powershell.exe";
-} else if (/\.(cmd|bat)$/i.test(file)) {
-  const env = { ...process.env };
-  const tokens = [file, ...args];
-  const references = tokens.map((token, index) => {
-    const name = "OPENCODE_PLUGIN_CMD_" + index;
-    env[name] = token;
-    return '"%' + name + '%"';
-  });
-  file = process.env.ComSpec || "cmd.exe";
-  args = ["/d", "/s", "/c", '"' + references.join(" ") + '"'];
-  options = { ...options, env, windowsVerbatimArguments: true };
-}
-const child = spawn(file, args, options);
-child.stdout.pipe(process.stdout);
-child.stderr.pipe(process.stderr);
-child.on("error", (error) => {
-  console.error(error && error.message ? error.message : String(error));
-  process.exitCode = 1;
-});
-child.on("close", (code) => { process.exitCode = code == null ? 1 : code; });
-`;
-function windowsCommandReferences(tokens, env) {
-  const commandEnv = { ...env };
-  const references = tokens.map((token, index) => {
-    const name = `OPENCODE_PLUGIN_CMD_${index}`;
-    commandEnv[name] = token;
-    return `"%${name}%"`;
-  });
-  return { env: commandEnv, references };
-}
-function runExecFile(executable, args, opts) {
-  return new Promise((resolve5, reject) => {
-    var _a, _b;
-    let file = process.platform === "win32" ? (_a = findExecutableOnPath(executable, { platform: "win32", environment: opts.env })) != null ? _a : executable : executable;
-    let fileArgs = args;
-    let execOptions = opts;
-    if (process.platform === "win32") {
-      const target = file;
-      file = (_b = findExecutableOnPath("node.exe", { platform: "win32", environment: opts.env })) != null ? _b : "node.exe";
-      fileArgs = ["-e", WINDOWS_EXEC_HOST_JS, opts.cwd, target, ...args];
-      execOptions = { ...opts, windowsHide: true };
-    }
-    (0, import_child_process.execFile)(file, fileArgs, execOptions, (err, stdout, stderr) => {
-      var _a2, _b2;
-      if (err) {
-        const failure = err instanceof Error ? err : new Error(typeof err === "string" ? err : "exec failed");
-        if (stderr) failure.stderr = stderr.toString();
-        reject(failure);
-      } else {
-        resolve5({ stdout: (_a2 = stdout == null ? void 0 : stdout.toString()) != null ? _a2 : "", stderr: (_b2 = stderr == null ? void 0 : stderr.toString()) != null ? _b2 : "" });
-      }
-    });
-  });
-}
-var OpencodeError = class extends Error {
-  constructor(message, cause) {
-    super(message);
-    this.name = new.target.name;
-    this.cause = cause;
-  }
-};
-var CliNotFoundError = class extends OpencodeError {
-  constructor(executable, cause) {
-    super(`OpenCode executable was not found: ${executable}`, cause);
-  }
-};
-var CliPermissionError = class extends OpencodeError {
-  constructor(executable, cause) {
-    super(`OpenCode executable could not be run due to a permission error: ${executable}`, cause);
-  }
-};
-var UnsupportedCliError = class extends OpencodeError {
-  constructor(cause) {
-    super("This OpenCode CLI does not support session listing.", cause);
-  }
-};
-var IncompatibleCliError = class extends OpencodeError {
-  constructor(detectedCli, cause) {
-    super(`The configured executable is ${detectedCli}. This plugin requires OpenCode.`, cause);
-    this.detectedCli = detectedCli;
-  }
-};
-var CliCommandError = class extends OpencodeError {
-  constructor(message, cause) {
-    super(message, cause);
-  }
-};
-var MalformedCliOutputError = class extends OpencodeError {
-  constructor(cause) {
-    super("OpenCode returned malformed session data.", cause);
-  }
-};
-function errorCode(error) {
-  return typeof error === "object" && error !== null && "code" in error ? String(error.code) : void 0;
-}
-function errorDetails(error) {
-  if (typeof error !== "object" || error === null) return String(error);
-  const stderrValue = "stderr" in error ? error.stderr : void 0;
-  const stderr = typeof stderrValue === "string" ? stderrValue : "";
-  const message = error instanceof Error ? error.message : "Unknown error";
-  return `${message}
-${stderr}`.trim();
-}
-var OPERATION_LABELS = {
-  "session-list": "session listing",
-  "compatibility-check": "compatibility check"
-};
-function classifyOperationError(error, executable, operation) {
-  const code = errorCode(error);
-  const details = errorDetails(error);
-  if (code === "ENOENT" || /\bENOENT\b|(?:command |executable )?not found/i.test(details)) {
-    return new CliNotFoundError(executable, error);
-  }
-  if (code === "EACCES" || code === "EPERM" || /\bEACCES\b|\bEPERM\b|permission denied/i.test(details) || details.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
-    return new CliPermissionError(executable, error);
-  }
-  if (/unrecognized flag|unknown (?:option|command)|no such command/i.test(details)) {
-    return operation === "session-list" ? new UnsupportedCliError(error) : new IncompatibleCliError("an unsupported CLI", error);
-  }
-  return new CliCommandError(`OpenCode ${OPERATION_LABELS[operation]} failed: ${details || "unknown command error"}`, error);
-}
-async function runSessionCommand(context, args) {
-  let raw = "";
-  let stderrText = "";
-  try {
-    if (context.isFlatpak) {
-      const tmpFile = path7.join(os5.tmpdir(), `opencode-sessions-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
-      const shellCmd = `${[context.executable, ...args].map(quoteShell).join(" ")} > ${quoteShell(tmpFile)}`;
-      const result = await runExecFile("flatpak-spawn", [
-        "--host",
-        ...flatpakEnvironmentArgs(context.environmentVariables),
-        "sh",
-        "-c",
-        shellCmd
-      ], { cwd: context.cwd, env: context.env });
-      stderrText = result.stderr;
-      try {
-        raw = fs5.readFileSync(tmpFile, "utf-8");
-      } finally {
-        safeUnlinkSync(tmpFile);
-      }
-    } else {
-      const result = await runExecFile(context.executable, args, { cwd: context.cwd, env: context.env });
-      raw = result.stdout || "";
-      stderrText = result.stderr || "";
-      if (!raw.trim() && looksLikeJson(stderrText)) {
-        raw = stderrText;
-        stderrText = "";
-      }
-    }
-  } catch (error) {
-    console.error("Failed to query OpenCode:", error);
-    throw classifyOperationError(error, context.executable, "session-list");
-  }
-  const trimmed = raw.trim();
-  if (trimmed) return trimmed;
-  if (stderrText.trim()) {
-    throw classifyOperationError(new Error(stderrText.trim()), context.executable, "session-list");
-  }
-  throw new MalformedCliOutputError(new Error("OpenCode returned no JSON output"));
-}
-async function listStableSessions(run) {
-  return parseStableSessionList(await run(["session", "list", "--format", "json"]));
-}
-async function listV2Sessions(run, directory) {
-  const sessions = [];
-  const seenCursors = /* @__PURE__ */ new Set();
-  let cursor;
-  do {
-    const query = `/api/session?directory=${encodeURIComponent(directory)}&roots=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
-    const page = parseV2SessionPage(await run(["api", "get", query]));
-    sessions.push(...page.sessions);
-    cursor = page.nextCursor;
-    if (cursor && seenCursors.has(cursor)) {
-      throw new Error("OpenCode v2 returned a repeated session cursor");
-    }
-    if (cursor) seenCursors.add(cursor);
-  } while (cursor);
-  return sessions;
-}
-var ExportTooLargeError = class extends Error {
-  constructor(sessionId) {
-    super(`Session ${sessionId} is too large to export`);
-    this.name = "ExportTooLargeError";
-  }
-};
-var OpencodeClient = class {
-  constructor(opencodePath, cwd, environmentVariables = {}) {
-    this.opencodePath = opencodePath;
-    this.cwd = cwd;
-    this.environmentVariables = environmentVariables;
-    this.statusUpdatedAfter = Date.now();
-  }
-  resolvePath(environment = process.env) {
-    return resolveOpencodeExecutable(this.opencodePath, { environment });
-  }
-  commandRunner() {
-    const isFlatpak = fs5.existsSync("/.flatpak-info") || !!process.env.FLATPAK_ID;
-    const env = createChildEnvironment(process.env, isFlatpak ? {} : this.environmentVariables);
-    return (args) => runSessionCommand({
-      executable: this.resolvePath(env),
-      cwd: this.cwd,
-      env,
-      isFlatpak,
-      environmentVariables: this.environmentVariables
-    }, args);
-  }
-  async checkCompatibility() {
-    const isFlatpak = fs5.existsSync("/.flatpak-info") || !!process.env.FLATPAK_ID;
-    const env = createChildEnvironment(process.env, isFlatpak ? {} : this.environmentVariables);
-    const executable = this.resolvePath(env);
-    let command = executable;
-    let args = ["--help"];
-    if (isFlatpak) {
-      command = "flatpak-spawn";
-      args = ["--host", ...flatpakEnvironmentArgs(this.environmentVariables), executable, ...args];
-    }
-    let result;
-    try {
-      result = await runExecFile(command, args, { cwd: this.cwd, env });
-    } catch (error) {
-      throw classifyOperationError(error, executable, "compatibility-check");
-    }
-    const output = `${result.stdout}
-${result.stderr}`;
-    const generation = identifyOpenCodeCli(output);
-    if (generation) return { generation, executable };
-    const detectedCli = /\bCodex CLI\b/i.test(output) ? "Codex CLI" : "an unsupported CLI";
-    throw new IncompatibleCliError(detectedCli);
-  }
-  async listSessions(generation = "stable") {
-    const run = this.commandRunner();
-    try {
-      return generation === "stable" ? await listStableSessions(run) : await listV2Sessions(run, this.cwd);
-    } catch (error) {
-      if (error instanceof OpencodeError) throw error;
-      throw new MalformedCliOutputError(error);
-    }
-  }
-  async requireSession(sessionId, generation) {
-    if (!SAFE_ID_RE.test(sessionId)) throw new Error("Invalid session ID");
-    const session = generation === "v2" ? parseV2Session(JSON.parse(await this.commandRunner()(["api", "get", `/api/session/${sessionId}`])).data) : (await this.listSessions(generation)).find((entry) => entry.id === sessionId);
-    if (!session || session.id !== sessionId) throw new Error("The referenced OpenCode session is unavailable on this machine.");
-    if (path7.resolve(session.directory) === path7.resolve(this.cwd)) return;
-    try {
-      if (fs5.realpathSync(session.directory) === fs5.realpathSync(this.cwd)) return;
-    } catch (e) {
-    }
-    throw new Error("The session's working directory differs from the link. Copy a new session link.");
-  }
-  async listActiveSessions() {
-    const run = this.commandRunner();
-    try {
-      const activePayload = JSON.parse(await run(["api", "get", "/api/session/active"]));
-      if (!isRecord(activePayload) || !isRecord(activePayload.data)) {
-        throw new Error("Expected an OpenCode v2 active-session response");
-      }
-      const sessionIds = Object.entries(activePayload.data).flatMap(
-        ([id, state]) => SAFE_ID_RE.test(id) && isRecord(state) && state.type === "running" ? [id] : []
-      );
-      return await Promise.all(sessionIds.map(async (id) => {
-        const payload = JSON.parse(await run(["api", "get", `/api/session/${id}`]));
-        if (!isRecord(payload) || !isRecord(payload.data) || !isRecord(payload.data.location) || typeof payload.data.location.directory !== "string") {
-          throw new Error(`Expected a location for active session ${id}`);
-        }
-        return { id, directory: payload.data.location.directory };
-      }));
-    } catch (error) {
-      if (error instanceof OpencodeError) throw error;
-      throw new MalformedCliOutputError(error);
-    }
-  }
-  async listSessionChangedFiles(sessionId) {
-    if (!SAFE_ID_RE.test(sessionId)) throw new Error(`Invalid session ID: ${sessionId}`);
-    try {
-      const run = this.commandRunner();
-      const payload = JSON.parse(await run([
-        "api",
-        "get",
-        `/api/session/${sessionId}/diff?context=0`
-      ]));
-      if (!isRecord(payload) || !Array.isArray(payload.data)) {
-        throw new Error("Expected an OpenCode v2 session-diff response");
-      }
-      const files = payload.data.map((entry) => {
-        if (!isRecord(entry) || typeof entry.file !== "string") {
-          throw new Error("Expected every OpenCode v2 diff entry to have a file path");
-        }
-        return entry.file;
-      });
-      return files.length > 0 ? files : await this.listCurrentTurnToolFiles(sessionId, run);
-    } catch (error) {
-      if (error instanceof OpencodeError) throw error;
-      throw new MalformedCliOutputError(error);
-    }
-  }
-  async listCurrentTurnToolFiles(sessionId, run) {
-    const files = /* @__PURE__ */ new Set();
-    const seenCursors = /* @__PURE__ */ new Set();
-    let cursor;
-    let firstMessage = true;
-    do {
-      const query = `/api/session/${sessionId}/message?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : "&order=desc"}`;
-      const payload = JSON.parse(await run(["api", "get", query]));
-      if (!isRecord(payload) || !Array.isArray(payload.data)) {
-        throw new Error("Expected an OpenCode v2 message response");
-      }
-      for (const message of payload.data) {
-        if (!isRecord(message) || typeof message.type !== "string") {
-          throw new Error("Expected every OpenCode v2 message to have a type");
-        }
-        if (message.type === "user" || message.type === "shell" || message.type === "idle" && !firstMessage) {
-          return Array.from(files);
-        }
-        firstMessage = false;
-        if (message.type !== "assistant") continue;
-        if (!Array.isArray(message.content)) throw new Error("Expected assistant message content");
-        for (const part of message.content) {
-          if (!isRecord(part) || part.type !== "tool" || !["edit", "write", "apply_patch", "patch"].includes(String(part.name)) || !isRecord(part.state) || part.state.status !== "completed" || !isRecord(part.state.metadata)) continue;
-          const changedFiles = part.state.metadata.files;
-          if (!Array.isArray(changedFiles)) continue;
-          for (const file of changedFiles) {
-            if (isRecord(file) && typeof file.file === "string" && file.file.trim()) files.add(file.file);
-          }
-        }
-      }
-      if (payload.cursor !== void 0 && !isRecord(payload.cursor)) {
-        throw new Error("Expected OpenCode v2 message cursor metadata");
-      }
-      const next = isRecord(payload.cursor) ? payload.cursor.next : void 0;
-      if (next !== void 0 && next !== null && typeof next !== "string") {
-        throw new Error("Expected OpenCode v2 message cursor to be a string");
-      }
-      cursor = typeof next === "string" && next ? next : void 0;
-      if (cursor && seenCursors.has(cursor)) throw new Error("OpenCode v2 returned a repeated message cursor");
-      if (cursor) seenCursors.add(cursor);
-    } while (cursor);
-    return Array.from(files);
-  }
-  async listRecentlyUpdatedSessions() {
-    const updatedAfter = this.statusUpdatedAfter;
-    const requestStartedAt = Date.now();
-    try {
-      const query = `/api/session?directory=${encodeURIComponent(this.cwd)}&limit=5&order=desc`;
-      const page = parseV2SessionPage(await this.commandRunner()(["api", "get", query]));
-      this.statusUpdatedAfter = requestStartedAt;
-      return page.sessions.filter((session) => session.updated >= updatedAfter).map(({ id, directory }) => ({ id, directory }));
-    } catch (error) {
-      if (error instanceof OpencodeError) throw error;
-      throw new MalformedCliOutputError(error);
-    }
-  }
-  async exportSession(sessionId, generation = "stable") {
-    try {
-      return await this.exportSessionStreamed(sessionId, generation);
-    } catch (error) {
-      if (error instanceof ExportTooLargeError) {
-        console.warn("Session too large to preview:", sessionId);
-        throw error;
-      }
-      console.error("Failed to export session:", error);
-      new import_obsidian3.Notice(`Failed to export session ${sessionId}`);
-      return null;
-    }
-  }
-  exportSessionStreamed(sessionId, generation, maxBytes = 200 * 1024 * 1024) {
-    return new Promise((resolve5, reject) => {
-      if (!SAFE_ID_RE.test(sessionId)) {
-        reject(new Error(`Invalid session ID: ${sessionId}`));
-        return;
-      }
-      const tmpFile = path7.join(os5.tmpdir(), `opencode-export-${sessionId}-${Date.now()}.json`);
-      let cleanedUp = false;
-      const cleanup = () => {
-        if (cleanedUp) return;
-        cleanedUp = true;
-        safeUnlinkSync(tmpFile);
-      };
-      const isFlatpak = fs5.existsSync("/.flatpak-info") || process.env.FLATPAK_ID;
-      const exportEnv = createChildEnvironment(process.env, isFlatpak ? {} : this.environmentVariables);
-      const exportArgs = generation === "v2" ? ["session", "export", sessionId] : ["export", sessionId];
-      let command = [this.resolvePath(exportEnv), ...exportArgs].map(quoteShell).join(" ") + ` > ${quoteShell(tmpFile)} 2>/dev/null`;
-      if (isFlatpak) {
-        const environmentArgs = flatpakEnvironmentArgs(this.environmentVariables).map(quoteShell).join(" ");
-        command = `flatpak-spawn --host${environmentArgs ? ` ${environmentArgs}` : ""} ${command}`;
-      }
-      let child;
-      if (process.platform === "win32") {
-        const configuredExecutable = this.resolvePath(exportEnv);
-        const commandTokens = /\.ps1$/i.test(configuredExecutable) ? ["powershell.exe", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", configuredExecutable, ...exportArgs] : [configuredExecutable, ...exportArgs];
-        const windowsCommand = windowsCommandReferences([...commandTokens, tmpFile], exportEnv);
-        const tmpFileRef = windowsCommand.references.at(-1);
-        const commandLine = `${windowsCommand.references.slice(0, -1).join(" ")} > ${tmpFileRef} 2>NUL`;
-        child = (0, import_child_process.spawn)(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", `"${commandLine}"`], {
-          cwd: this.cwd,
-          env: windowsCommand.env,
-          windowsHide: true,
-          windowsVerbatimArguments: true
-        });
-      } else {
-        child = (0, import_child_process.spawn)(command, [], {
-          cwd: this.cwd,
-          env: exportEnv,
-          shell: true
-        });
-      }
-      child.on("error", (err) => {
-        cleanup();
-        reject(err);
-      });
-      child.on("close", (code) => {
-        if (code !== 0) {
-          cleanup();
-          reject(new Error(`Export exited with code ${code}`));
-          return;
-        }
-        try {
-          const stats = fs5.statSync(tmpFile);
-          if (stats.size > maxBytes) {
-            cleanup();
-            reject(new ExportTooLargeError(sessionId));
-            return;
-          }
-          const stdout = fs5.readFileSync(tmpFile, "utf-8");
-          cleanup();
-          const data = JSON.parse(stdout);
-          resolve5(data);
-        } catch (parseError) {
-          cleanup();
-          reject(parseError instanceof Error ? parseError : new Error(String(parseError)));
-        }
-      });
-    });
-  }
-  async deleteSession(sessionId) {
-    if (!SAFE_ID_RE.test(sessionId)) {
-      console.error("Refusing to delete invalid session ID:", sessionId);
-      return false;
-    }
-    try {
-      const isFlatpak = fs5.existsSync("/.flatpak-info") || process.env.FLATPAK_ID;
-      const env = createChildEnvironment(process.env, isFlatpak ? {} : this.environmentVariables);
-      let executable = this.resolvePath(env);
-      let args = ["session", "delete", sessionId];
-      if (isFlatpak) {
-        args = ["--host", ...flatpakEnvironmentArgs(this.environmentVariables), executable, ...args];
-        executable = "flatpak-spawn";
-      }
-      await runExecFile(executable, args, { cwd: this.cwd, env });
-      return true;
-    } catch (error) {
-      console.error("Failed to delete session:", error);
-      return false;
-    }
-  }
-};
-
 // src/modules/currentSessionBridge.ts
 var import_node_crypto = require("node:crypto");
 var import_node_fs2 = require("node:fs");
@@ -23002,10 +23547,10 @@ var import_node_url = require("node:url");
 var import_node_timers = require("node:timers");
 
 // src/modules/sessionLinks.ts
-var path8 = __toESM(require("node:path"));
+var path9 = __toESM(require("node:path"));
 function validateSessionLink(session) {
   if (!/^ses_[\w-]+$/.test(session.id)) throw new Error("The session link has an invalid session ID.");
-  if (!session.directory || [...session.directory].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) || !(path8.posix.isAbsolute(session.directory) || path8.win32.isAbsolute(session.directory))) {
+  if (!session.directory || [...session.directory].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) || !(path9.posix.isAbsolute(session.directory) || path9.win32.isAbsolute(session.directory))) {
     throw new Error("The session link needs an absolute working directory.");
   }
   return session;
@@ -23199,8 +23744,12 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
     this.maximizePlaceholder = null;
     this.currentSessionBridge = null;
     this.sessionTrackingStopped = false;
+    this.lastLaunchArgs = [];
     this.ptySession = this.plugin.createPtySession();
     this.keyRouter = new TerminalKeyRouter();
+  }
+  getLastLaunchArgs() {
+    return [...this.lastLaunchArgs];
   }
   async stopSessionTracking() {
     var _a;
@@ -23360,9 +23909,9 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
       vaultRoot: this.plugin.vaultRoot,
       wslDistro: terminalEnvironment.WSL_DISTRO_NAME,
       allowExternalNotes: (0, import_obsidian4.requireApiVersion)("1.14.2"),
-      hasNote: (path13) => {
+      hasNote: (path15) => {
         var _a2;
-        return Boolean(((_a2 = this.app.vault.getFileByPath(path13)) == null ? void 0 : _a2.extension.toLowerCase()) === "md");
+        return Boolean(((_a2 = this.app.vault.getFileByPath(path15)) == null ? void 0 : _a2.extension.toLowerCase()) === "md");
       },
       isModEvent: (event) => Boolean(import_obsidian4.Keymap.isModEvent(event)),
       openExternal: (url) => {
@@ -23886,6 +24435,7 @@ ${message}\r
       args.push("--prompt", this.plugin.pendingPrompt);
       this.plugin.pendingPrompt = null;
     }
+    this.lastLaunchArgs = [...args];
     this.ptySession.spawn(terminal, {
       opencodePath,
       cwd,
@@ -24208,6 +24758,12 @@ var OpencodeConversationView = class extends import_obsidian6.ItemView {
     restoreBtn.addEventListener("click", () => {
       void this.plugin.openTerminalWithSession(session.id, session.directory);
     });
+    if (this.cliGeneration === "v2") {
+      const openWebBtn = actions.createEl("button", { text: "Open in web UI", attr: { type: "button" } });
+      openWebBtn.addEventListener("click", () => {
+        void this.plugin.openWebWithSession(session.id, session.directory);
+      });
+    }
     const exportBtn = actions.createEl("button", { text: "Export to note" });
     exportBtn.addEventListener("click", () => {
       void this.exportSessionToNote(session);
@@ -24318,9 +24874,935 @@ var ConfirmDeleteModal = class extends import_obsidian6.Modal {
   }
 };
 
-// src/opencodeEditorSuggest.ts
+// src/views/opencodeWebView.ts
+var fs7 = __toESM(require("node:fs"));
+var path10 = __toESM(require("node:path"));
 var import_obsidian7 = require("obsidian");
-var OpencodeEditorSuggest = class extends import_obsidian7.EditorSuggest {
+
+// src/icons.ts
+var OPENCODE_ICON_ID = "opencode-logo";
+var OPENCODE_ICON_SVG = `
+<g transform="translate(16.666667 8.333333) scale(0.277777778)" fill="currentColor" stroke="none">
+	<path d="M180 240H60V120H180V240Z" opacity="0.35" />
+	<path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" />
+</g>`;
+
+// src/modules/webGuest.ts
+var import_node_crypto2 = require("node:crypto");
+var import_node_module2 = require("node:module");
+var SAFE_SESSION_ID_RE2 = /^ses_[\w-]+$/;
+var WEB_PREFERENCES = "contextIsolation=yes,sandbox=yes,nodeIntegration=no,webSecurity=yes";
+var ALLOWED_EXTERNAL_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "mailto:"]);
+function partitionForVault(vaultRoot) {
+  const digest = (0, import_node_crypto2.createHash)("sha256").update(vaultRoot || "/").digest("hex").slice(0, 16);
+  return `persist:obsidian-opencode-${digest}`;
+}
+function buildRuneWebUrl(options) {
+  const normalizedBase = options.baseUrl.trim().replace(/\/+$/, "");
+  const url = new URL(`${normalizedBase}/`);
+  url.searchParams.set("theme", options.theme);
+  if (options.sessionId && SAFE_SESSION_ID_RE2.test(options.sessionId)) {
+    url.searchParams.set("session", options.sessionId);
+  }
+  if (options.sidebarClosed) {
+    url.searchParams.set("sidebar-closed", "1");
+  }
+  if (options.authToken && options.authToken.trim()) {
+    url.hash = `token=${encodeURIComponent(options.authToken.trim())}`;
+  }
+  return url.toString();
+}
+function extractSessionIdFromUrl(rawUrl) {
+  var _a;
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    const querySession = (_a = parsed.searchParams.get("session")) == null ? void 0 : _a.trim();
+    if (querySession && SAFE_SESSION_ID_RE2.test(querySession)) {
+      return querySession;
+    }
+    const pathMatch = parsed.pathname.match(/\/session\/(ses_[\w-]+)(?:\/|$)/);
+    if (pathMatch && SAFE_SESSION_ID_RE2.test(pathMatch[1])) {
+      return pathMatch[1];
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+function isSameOriginUrl(targetUrl, baseUrl) {
+  try {
+    return new URL(targetUrl).origin === new URL(baseUrl).origin;
+  } catch (e) {
+    return false;
+  }
+}
+function isAllowedExternalUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    return ALLOWED_EXTERNAL_PROTOCOLS.has(parsed.protocol);
+  } catch (e) {
+    return false;
+  }
+}
+function createWebGuest(container, partition, url) {
+  const attr = {
+    partition,
+    webpreferences: WEB_PREFERENCES
+  };
+  if (url) {
+    attr.src = url;
+  }
+  const guest = container.createEl("webview", {
+    cls: "opencode-web-guest",
+    attr
+  });
+  return guest;
+}
+function getElectronHost() {
+  try {
+    return (0, import_node_module2.createRequire)(__filename)("electron");
+  } catch (e) {
+    return null;
+  }
+}
+function getGuestWebContents(guest) {
+  var _a, _b, _c, _d;
+  try {
+    const id = guest.getWebContentsId();
+    const electron = getElectronHost();
+    const fromElectron = (_b = (_a = electron == null ? void 0 : electron.remote) == null ? void 0 : _a.webContents) == null ? void 0 : _b.fromId(id);
+    if (fromElectron) return fromElectron;
+    const hostRequire = typeof window !== "undefined" ? window.require : void 0;
+    const remote = hostRequire == null ? void 0 : hostRequire("@electron/remote");
+    return (_d = (_c = remote == null ? void 0 : remote.webContents) == null ? void 0 : _c.fromId(id)) != null ? _d : null;
+  } catch (e) {
+    return null;
+  }
+}
+function probeRuneComposer() {
+  var _a;
+  const form = window.document.querySelector('[role="form"][aria-label="Prompt"]');
+  const promptTextarea = (_a = window.document.querySelector('textarea[aria-label="Prompt"]')) != null ? _a : window.document.querySelector("textarea");
+  const textareaActive = Boolean(
+    promptTextarea && window.document.activeElement === promptTextarea
+  );
+  if (!form && !promptTextarea) {
+    return { hasComposer: false, textareaActive: false, clickPoint: null };
+  }
+  let clickPoint = null;
+  if (form) {
+    const rect = form.getBoundingClientRect();
+    if (rect.width > 20 && rect.height > 20) {
+      clickPoint = {
+        x: Math.round(rect.left + rect.width * 0.5),
+        y: Math.round(rect.top + Math.min(24, rect.height * 0.3))
+      };
+    }
+  }
+  return {
+    hasComposer: Boolean(form || promptTextarea),
+    textareaActive,
+    clickPoint
+  };
+}
+async function insertTextIntoRuneComposer(guest, text, options = {}) {
+  var _a, _b;
+  if (!text) return false;
+  const resolveContents = (_a = options.getWebContents) != null ? _a : getGuestWebContents;
+  const wc = resolveContents(guest);
+  if (!wc || typeof wc.insertText !== "function") return false;
+  let probe = null;
+  try {
+    const raw = await guest.executeJavaScript(`(${probeRuneComposer.toString()})()`);
+    if (raw && typeof raw === "object") {
+      probe = raw;
+    }
+  } catch (e) {
+    return false;
+  }
+  if (!(probe == null ? void 0 : probe.hasComposer)) return false;
+  guest.focus();
+  if (!probe.textareaActive) {
+    if (probe.clickPoint && typeof wc.sendInputEvent === "function") {
+      const { x, y } = probe.clickPoint;
+      wc.sendInputEvent({ type: "mouseMove", x, y });
+      wc.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount: 1 });
+      wc.sendInputEvent({ type: "mouseUp", x, y, button: "left", clickCount: 1 });
+      const waitMs = (_b = options.focusWaitMs) != null ? _b : 60;
+      if (waitMs > 0) {
+        await new Promise((resolve5) => {
+          window.setTimeout(resolve5, waitMs);
+        });
+      }
+    }
+    try {
+      const focusedAfterClick = await guest.executeJavaScript(`(() => {
+				const el = window.document.querySelector('textarea[aria-label="Prompt"]')
+					?? window.document.querySelector('textarea');
+				if (!el) return false;
+				if (window.document.activeElement !== el) el.focus();
+				return window.document.activeElement === el;
+			})()`);
+      if (focusedAfterClick !== true) return false;
+    } catch (e) {
+      return false;
+    }
+  }
+  try {
+    await wc.insertText(text);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// src/modules/webEscapeFocus.ts
+function installGuestEscapeOverlaySpy() {
+  const scope = window;
+  if (scope.__opencodeEscapeSpyInstalled) return;
+  scope.__opencodeEscapeSpyInstalled = true;
+  const hasVisibleOverlay = () => {
+    const selector = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-popup-open]';
+    const nodes = Array.from(window.document.querySelectorAll(selector));
+    return nodes.some((node) => {
+      if (node.closest('[data-closed], [data-state="closed"], [aria-hidden="true"]')) return false;
+      return node.getClientRects().length > 0;
+    });
+  };
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    scope.__opencodeLastEscapeHadOverlay = hasVisibleOverlay();
+  }, true);
+}
+function isPlainEscapeKeyDown(input) {
+  return input.type === "keyDown" && input.key === "Escape" && !input.control && !input.meta && !input.alt && !input.shift && !input.isAutoRepeat;
+}
+function attachWebEscapeFocus(options) {
+  var _a, _b;
+  const { guest, container, isCurrent } = options;
+  const resolveContents = (_a = options.getWebContents) != null ? _a : getGuestWebContents;
+  const releaseDelayMs = (_b = options.releaseDelayMs) != null ? _b : 15;
+  let disposed = false;
+  let webContents = null;
+  let pendingTimer = null;
+  const clearPendingTimer = () => {
+    if (pendingTimer !== null) {
+      window.clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+  };
+  const onBeforeInput = (_event, input) => {
+    if (disposed || !isCurrent() || !isPlainEscapeKeyDown(input)) return;
+    clearPendingTimer();
+    pendingTimer = window.setTimeout(() => {
+      pendingTimer = null;
+      if (disposed || !isCurrent()) return;
+      void guest.executeJavaScript("Boolean(window.__opencodeLastEscapeHadOverlay)").then((hadOverlay) => {
+        if (disposed || !isCurrent() || hadOverlay === true) return;
+        if (container.ownerDocument.activeElement === guest) {
+          guest.blur();
+          container.tabIndex = -1;
+          container.focus({ preventScroll: true });
+        }
+      }).catch(() => {
+        if (disposed || !isCurrent()) return;
+        if (container.ownerDocument.activeElement === guest) {
+          guest.blur();
+          container.tabIndex = -1;
+          container.focus({ preventScroll: true });
+        }
+      });
+    }, releaseDelayMs);
+  };
+  const bindDomReady = () => {
+    if (disposed || !isCurrent()) return;
+    void guest.executeJavaScript(`(${installGuestEscapeOverlaySpy.toString()})()`).catch(() => {
+    });
+    if (!webContents) {
+      const resolved = resolveContents(guest);
+      if (resolved) {
+        webContents = resolved;
+        webContents.on("before-input-event", onBeforeInput);
+      }
+    }
+  };
+  guest.addEventListener("dom-ready", bindDomReady);
+  return () => {
+    disposed = true;
+    clearPendingTimer();
+    guest.removeEventListener("dom-ready", bindDomReady);
+    if (webContents) {
+      try {
+        webContents.removeListener("before-input-event", onBeforeInput);
+      } catch (e) {
+      }
+      webContents = null;
+    }
+  };
+}
+
+// src/modules/webHostAdapter.ts
+var StockRuneAdapter = class {
+  constructor(options = {}) {
+    this.mode = "stock";
+    this.guest = null;
+    this.context = null;
+    this.currentSessionId = null;
+    this.debuggerAttached = false;
+    this.lastTheme = null;
+    this.handleNavigation = (event) => {
+      const urlEvent = event;
+      const candidate = typeof urlEvent.url === "string" && urlEvent.url ? urlEvent.url : this.readGuestUrl();
+      this.updateSessionFromUrl(candidate);
+    };
+    this.handleDomReady = () => {
+      this.updateSessionFromUrl(this.readGuestUrl());
+      if (this.lastTheme) {
+        void this.applyThemePreference(this.lastTheme);
+      }
+    };
+    var _a;
+    this.resolveContents = (_a = options.getWebContents) != null ? _a : getGuestWebContents;
+  }
+  async attach(guest, context) {
+    await this.detach();
+    this.guest = guest;
+    this.context = context;
+    guest.addEventListener("did-navigate", this.handleNavigation);
+    guest.addEventListener("did-navigate-in-page", this.handleNavigation);
+    guest.addEventListener("dom-ready", this.handleDomReady);
+    this.updateSessionFromUrl(this.readGuestUrl());
+  }
+  async detach() {
+    if (this.guest) {
+      this.guest.removeEventListener("did-navigate", this.handleNavigation);
+      this.guest.removeEventListener("did-navigate-in-page", this.handleNavigation);
+      this.guest.removeEventListener("dom-ready", this.handleDomReady);
+      this.detachDebugger(this.guest);
+    }
+    this.guest = null;
+    this.context = null;
+    this.debuggerAttached = false;
+  }
+  async getCurrentSessionId() {
+    const live = extractSessionIdFromUrl(this.readGuestUrl());
+    if (live !== null) {
+      this.currentSessionId = live;
+    }
+    return this.currentSessionId;
+  }
+  async syncTheme(theme) {
+    this.lastTheme = theme;
+    await this.applyThemePreference(theme);
+  }
+  async insertDraftContext(_context) {
+    return false;
+  }
+  async openDraftInObsidian() {
+    return false;
+  }
+  readGuestUrl() {
+    if (!this.guest) return "";
+    try {
+      return this.guest.getURL() || "";
+    } catch (e) {
+      return "";
+    }
+  }
+  updateSessionFromUrl(url) {
+    var _a, _b;
+    if (!url) return;
+    const nextId = extractSessionIdFromUrl(url);
+    if (nextId !== this.currentSessionId) {
+      this.currentSessionId = nextId;
+      (_b = (_a = this.context) == null ? void 0 : _a.onSessionChanged) == null ? void 0 : _b.call(_a, nextId);
+    }
+  }
+  async applyThemePreference(theme) {
+    const guest = this.guest;
+    if (!guest) return;
+    const scheme = theme.isDark ? "dark" : "light";
+    try {
+      const matchesNative = await guest.executeJavaScript(
+        `typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches === ${theme.isDark ? "true" : "false"}`
+      );
+      if (matchesNative === true && !this.debuggerAttached) {
+        return;
+      }
+      const wc = this.resolveContents(guest);
+      const dbg = wc == null ? void 0 : wc.debugger;
+      if (!dbg) return;
+      if (!this.debuggerAttached && !dbg.isAttached()) {
+        dbg.attach("1.3");
+        this.debuggerAttached = true;
+      }
+      if (this.debuggerAttached || dbg.isAttached()) {
+        await dbg.sendCommand("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-color-scheme", value: scheme }]
+        });
+      }
+    } catch (e) {
+    }
+  }
+  detachDebugger(guest) {
+    var _a;
+    if (!this.debuggerAttached) return;
+    try {
+      const wc = this.resolveContents(guest);
+      if ((_a = wc == null ? void 0 : wc.debugger) == null ? void 0 : _a.isAttached()) {
+        wc.debugger.detach();
+      }
+    } catch (e) {
+    } finally {
+      this.debuggerAttached = false;
+    }
+  }
+};
+
+// src/views/opencodeWebView.ts
+var OPENCODE_WEB_VIEW_TYPE = "opencode-web";
+var ERR_ABORTED = -3;
+var OpencodeWebView = class _OpencodeWebView extends import_obsidian7.ItemView {
+  constructor(leaf, plugin) {
+    super(leaf);
+    this.plugin = plugin;
+    this.rootContainer = null;
+    this.guest = null;
+    this.adapter = new StockRuneAdapter();
+    this.detachEscapeFocus = null;
+    this.themeObserver = null;
+    this.serviceWatcher = null;
+    this.serviceWatchTimer = null;
+    this.serviceHealthInterval = null;
+    this.activeService = null;
+    this.activeStatePath = null;
+    this.targetSessionId = null;
+    this.targetDirectory = null;
+    this.trackedSessionId = null;
+    this.closing = false;
+    this.connectionGeneration = 0;
+    this.startingService = false;
+  }
+  getViewType() {
+    return OPENCODE_WEB_VIEW_TYPE;
+  }
+  getDisplayText() {
+    return "Opencode web";
+  }
+  getIcon() {
+    return OPENCODE_ICON_ID;
+  }
+  getState() {
+    var _a;
+    return {
+      sessionId: (_a = this.trackedSessionId) != null ? _a : this.targetSessionId,
+      directory: this.targetDirectory
+    };
+  }
+  async setState(state, result) {
+    await super.setState(state, result);
+    if (state && typeof state === "object") {
+      const record = state;
+      const nextSession = typeof record.sessionId === "string" && record.sessionId.trim() ? record.sessionId.trim() : null;
+      const nextDirectory = typeof record.directory === "string" && record.directory.trim() ? record.directory.trim() : null;
+      this.targetSessionId = nextSession;
+      this.targetDirectory = nextDirectory;
+      if (this.guest && this.activeService && nextSession) {
+        await this.openSession(nextSession, nextDirectory);
+      }
+    }
+  }
+  async getCurrentSessionId() {
+    var _a;
+    const fromAdapter = await this.adapter.getCurrentSessionId();
+    if (fromAdapter) {
+      this.trackedSessionId = fromAdapter;
+      return fromAdapter;
+    }
+    if (this.guest) {
+      try {
+        const fromUrl = extractSessionIdFromUrl(this.guest.getURL());
+        if (fromUrl) {
+          this.trackedSessionId = fromUrl;
+          return fromUrl;
+        }
+      } catch (e) {
+      }
+    }
+    return (_a = this.trackedSessionId) != null ? _a : this.targetSessionId;
+  }
+  async getCurrentSession() {
+    const sessionId = await this.getCurrentSessionId();
+    if (!sessionId) return null;
+    const directory = await this.resolveSessionDirectory(sessionId);
+    return { id: sessionId, directory };
+  }
+  async resolveSessionDirectory(sessionId) {
+    if (this.activeService) {
+      const fromService = await fetchServiceSessionDirectory(this.activeService, sessionId);
+      if (fromService) {
+        this.targetDirectory = fromService;
+        return fromService;
+      }
+    }
+    return this.targetDirectory || this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
+  }
+  focusWebView() {
+    var _a, _b;
+    if (this.closing || this.app.workspace.getActiveViewOfType(_OpencodeWebView) !== this) return;
+    if (!((_a = this.rootContainer) == null ? void 0 : _a.isConnected) || this.rootContainer.clientWidth === 0 || this.rootContainer.clientHeight === 0) return;
+    (_b = this.guest) == null ? void 0 : _b.focus();
+  }
+  async openSession(sessionId, directory) {
+    this.targetSessionId = sessionId;
+    this.trackedSessionId = sessionId;
+    if (directory !== void 0) {
+      this.targetDirectory = directory;
+    }
+    if (!this.guest || !this.activeService) {
+      await this.connect();
+      return;
+    }
+    const url = buildRuneWebUrl({
+      baseUrl: this.activeService.url,
+      sessionId,
+      theme: this.isDarkTheme() ? "dark" : "light",
+      sidebarClosed: this.isInSidebar()
+    });
+    try {
+      await this.guest.loadURL(url);
+    } catch (error) {
+      console.debug("Failed to navigate OpenCode web UI to session", error);
+      await this.connect();
+    }
+  }
+  async reconnect() {
+    await this.connect();
+  }
+  async insertComposerText(text) {
+    if (this.closing || !this.guest) return false;
+    return insertTextIntoRuneComposer(this.guest, text);
+  }
+  async onOpen() {
+    this.closing = false;
+    const container = this.containerEl.children[1];
+    container.empty();
+    container.addClass("opencode-web-container");
+    this.rootContainer = container;
+    this.bindThemeObserver();
+    this.bindDropFallback(container);
+    this.registerDomEvent(window, "focus", () => {
+      if (!this.closing && this.activeService) {
+        void this.checkServiceChanged();
+      }
+    });
+    this.serviceHealthInterval = window.setInterval(() => {
+      if (!this.closing && this.activeService) {
+        void this.checkServiceChanged();
+      }
+    }, 1e4);
+    this.register(() => {
+      if (this.serviceHealthInterval !== null) {
+        window.clearInterval(this.serviceHealthInterval);
+        this.serviceHealthInterval = null;
+      }
+    });
+    await this.connect();
+  }
+  async onClose() {
+    var _a;
+    this.closing = true;
+    this.connectionGeneration += 1;
+    this.stopServiceWatcher();
+    (_a = this.themeObserver) == null ? void 0 : _a.disconnect();
+    this.themeObserver = null;
+    await this.teardownGuest();
+    this.activeService = null;
+    this.activeStatePath = null;
+    this.rootContainer = null;
+  }
+  isDarkTheme() {
+    return activeDocument.body.classList.contains("theme-dark");
+  }
+  isInSidebar() {
+    const root = this.leaf.getRoot();
+    if (root === this.app.workspace.rightSplit || root === this.app.workspace.leftSplit) {
+      return true;
+    }
+    return Boolean(this.containerEl.closest(".workspace-split.mod-right-split, .workspace-split.mod-left-split"));
+  }
+  bindThemeObserver() {
+    var _a;
+    (_a = this.themeObserver) == null ? void 0 : _a.disconnect();
+    let lastDark = this.isDarkTheme();
+    this.themeObserver = new MutationObserver(() => {
+      const nextDark = this.isDarkTheme();
+      if (nextDark === lastDark) return;
+      lastDark = nextDark;
+      void this.adapter.syncTheme({ isDark: nextDark });
+    });
+    this.themeObserver.observe(activeDocument.body, {
+      attributes: true,
+      attributeFilter: ["class"]
+    });
+  }
+  bindDropFallback(container) {
+    const getObsidianPaths = () => {
+      const dragMgr = this.app.dragManager;
+      return extractObsidianDragPaths(dragMgr);
+    };
+    const onDragOver = (event) => {
+      if (!container.contains(event.target)) return;
+      if (getObsidianPaths().length === 0) return;
+      event.preventDefault();
+    };
+    const onDrop = (event) => {
+      if (!container.contains(event.target)) return;
+      const dropped = getObsidianPaths();
+      if (dropped.length === 0) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const formatted = dropped.map((item) => {
+        if (item.endsWith("/")) return item;
+        return /\s/.test(item) ? JSON.stringify(item) : `@${item}`;
+      }).join(" ");
+      void (async () => {
+        const inserted = await this.insertComposerText(` ${formatted} `);
+        if (inserted) return;
+        try {
+          await navigator.clipboard.writeText(formatted);
+          new import_obsidian7.Notice("Copied dropped path reference to clipboard. Paste it into the web UI composer, or switch to terminal for direct attachments.");
+        } catch (e) {
+          new import_obsidian7.Notice("Could not insert dropped path into the web UI composer. Open a session first or copy the path manually.");
+        }
+      })();
+    };
+    container.addEventListener("dragover", onDragOver, true);
+    container.addEventListener("drop", onDrop, true);
+    this.register(() => {
+      container.removeEventListener("dragover", onDragOver, true);
+      container.removeEventListener("drop", onDrop, true);
+    });
+  }
+  async connect() {
+    var _a;
+    if (this.closing || !this.rootContainer) return;
+    const generation = ++this.connectionGeneration;
+    this.renderStatusState({
+      title: "Connecting to OpenCode web UI",
+      description: "Looking for the local OpenCode v2.6+ background service...",
+      actions: []
+    });
+    const cwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
+    const client = new OpencodeClient(
+      this.plugin.settings.opencodePath || "opencode",
+      cwd,
+      this.plugin.settings.environmentVariables
+    );
+    let cliGeneration = null;
+    try {
+      const compatibility = await client.checkCompatibility();
+      cliGeneration = compatibility.generation;
+    } catch (e) {
+    }
+    if (this.closing || generation !== this.connectionGeneration) return;
+    if (cliGeneration === "stable") {
+      this.activeService = null;
+      this.renderStatusState({
+        title: "OpenCode v2.6+ required",
+        description: "The embedded web UI requires OpenCode v2.6+ (Rune). OpenCode v1 remains available in the terminal.",
+        actions: [
+          {
+            label: "Open terminal",
+            cta: true,
+            onClick: () => {
+              void this.plugin.activateTerminalView();
+            }
+          },
+          {
+            label: "Open settings",
+            onClick: () => this.plugin.openSettings()
+          }
+        ]
+      });
+      return;
+    }
+    const discovery = await discoverOpencodeService({
+      configuredEnvironment: this.plugin.settings.environmentVariables
+    });
+    if (this.closing || generation !== this.connectionGeneration) return;
+    if (discovery.status !== "ready") {
+      this.activeService = null;
+      this.renderDiscoveryFailure(discovery);
+      return;
+    }
+    let initialSessionId = (_a = this.trackedSessionId) != null ? _a : this.targetSessionId;
+    if (!initialSessionId) {
+      initialSessionId = await fetchMostRecentVaultSessionId(discovery.service, cwd);
+      if (this.closing || generation !== this.connectionGeneration) return;
+    }
+    await this.mountGuest(discovery.service, discovery.statePath, initialSessionId, generation);
+  }
+  renderDiscoveryFailure(discovery) {
+    if (discovery.status === "unsupported") {
+      this.renderStatusState({
+        title: "OpenCode v2.6+ required",
+        description: discovery.version ? `Detected OpenCode ${discovery.version}, which does not include the Rune web UI. Upgrade to OpenCode v2.6+ or use the terminal view.` : "The running OpenCode server does not include the Rune web UI. Upgrade to OpenCode v2.6+ or use the terminal view.",
+        actions: [
+          {
+            label: "Open terminal",
+            cta: true,
+            onClick: () => {
+              void this.plugin.activateTerminalView();
+            }
+          },
+          {
+            label: "Retry",
+            onClick: () => {
+              void this.connect();
+            }
+          }
+        ]
+      });
+      return;
+    }
+    this.renderStatusState({
+      title: discovery.status === "stopped" ? "OpenCode service is not running" : "Unable to connect to OpenCode service",
+      description: discovery.reason,
+      actions: [
+        {
+          label: this.startingService ? "Starting service..." : "Start OpenCode service",
+          cta: true,
+          disabled: this.startingService,
+          onClick: () => {
+            void this.handleStartService();
+          }
+        },
+        {
+          label: "Retry",
+          onClick: () => {
+            void this.connect();
+          }
+        },
+        {
+          label: "Open terminal",
+          onClick: () => {
+            void this.plugin.activateTerminalView();
+          }
+        },
+        {
+          label: "Open settings",
+          onClick: () => this.plugin.openSettings()
+        }
+      ]
+    });
+  }
+  async handleStartService() {
+    var _a, _b;
+    if (this.startingService || this.closing) return;
+    this.startingService = true;
+    const generation = ++this.connectionGeneration;
+    this.renderStatusState({
+      title: "Starting OpenCode service",
+      description: "Running opencode service start and waiting for service.json...",
+      actions: []
+    });
+    try {
+      const cwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
+      const result = await startOpencodeService({
+        opencodePath: this.plugin.settings.opencodePath || "opencode",
+        cwd,
+        configuredEnvironment: this.plugin.settings.environmentVariables
+      });
+      if (this.closing || generation !== this.connectionGeneration) return;
+      if (result.status !== "ready") {
+        this.renderDiscoveryFailure(result);
+        return;
+      }
+      const initialSessionId = (_b = (_a = this.trackedSessionId) != null ? _a : this.targetSessionId) != null ? _b : await fetchMostRecentVaultSessionId(result.service, cwd);
+      if (this.closing || generation !== this.connectionGeneration) return;
+      await this.mountGuest(result.service, result.statePath, initialSessionId, generation);
+    } finally {
+      this.startingService = false;
+    }
+  }
+  renderStatusState(options) {
+    if (!this.rootContainer) return;
+    void this.teardownGuest();
+    this.rootContainer.empty();
+    const panel = this.rootContainer.createDiv({ cls: "opencode-web-status" });
+    panel.createEl("h3", { text: options.title });
+    panel.createEl("p", { text: options.description });
+    if (options.actions.length > 0) {
+      const actionsEl = panel.createDiv({ cls: "opencode-web-status-actions" });
+      for (const action of options.actions) {
+        const button = actionsEl.createEl("button", {
+          text: action.label,
+          cls: action.cta ? "mod-cta" : void 0,
+          attr: { type: "button" }
+        });
+        if (action.disabled) button.disabled = true;
+        button.addEventListener("click", action.onClick);
+      }
+    }
+  }
+  async mountGuest(service, statePath, sessionId, generation) {
+    if (!this.rootContainer || this.closing || generation !== this.connectionGeneration) return;
+    await this.teardownGuest();
+    this.rootContainer.empty();
+    this.activeService = service;
+    this.activeStatePath = statePath;
+    this.trackedSessionId = sessionId;
+    this.watchServiceState(statePath);
+    const isDark = this.isDarkTheme();
+    const url = buildRuneWebUrl({
+      baseUrl: service.url,
+      sessionId,
+      theme: isDark ? "dark" : "light",
+      sidebarClosed: this.isInSidebar(),
+      authToken: service.password
+    });
+    const partition = partitionForVault(this.plugin.vaultRoot);
+    const guest = createWebGuest(this.rootContainer, partition);
+    this.guest = guest;
+    guest.addEventListener("will-navigate", (event) => {
+      var _a, _b, _c;
+      const navEvent = event;
+      const targetUrl = (_a = navEvent.url) != null ? _a : "";
+      if (!targetUrl || isSameOriginUrl(targetUrl, service.url)) return;
+      (_b = navEvent.preventDefault) == null ? void 0 : _b.call(navEvent);
+      if (isAllowedExternalUrl(targetUrl)) {
+        void ((_c = getElectronHost()) == null ? void 0 : _c.shell.openExternal(targetUrl));
+      }
+    });
+    guest.addEventListener("did-fail-load", (event) => {
+      if (this.closing || generation !== this.connectionGeneration) return;
+      const failEvent = event;
+      if (failEvent.isMainFrame === false || failEvent.errorCode === ERR_ABORTED) return;
+      void this.handleGuestDisconnect(failEvent.errorDescription || "The OpenCode web UI failed to load.");
+    });
+    guest.addEventListener("render-process-gone", () => {
+      if (this.closing || generation !== this.connectionGeneration) return;
+      void this.handleGuestDisconnect("The embedded web UI process exited unexpectedly.");
+    });
+    await this.adapter.attach(guest, {
+      vaultRoot: this.plugin.vaultRoot,
+      onSessionChanged: (nextId) => {
+        if (nextId) {
+          this.trackedSessionId = nextId;
+        }
+      }
+    });
+    void this.adapter.syncTheme({ isDark });
+    this.detachEscapeFocus = attachWebEscapeFocus({
+      guest,
+      container: this.rootContainer,
+      isCurrent: () => !this.closing && generation === this.connectionGeneration && this.guest === guest
+    });
+    guest.setAttribute("src", url);
+  }
+  async handleGuestDisconnect(reason) {
+    const discovery = await discoverOpencodeService({
+      configuredEnvironment: this.plugin.settings.environmentVariables
+    });
+    if (this.closing) return;
+    if (discovery.status === "ready" && this.activeService && (discovery.service.url !== this.activeService.url || discovery.service.password !== this.activeService.password)) {
+      const currentSession = await this.getCurrentSessionId();
+      const generation = ++this.connectionGeneration;
+      await this.mountGuest(discovery.service, discovery.statePath, currentSession, generation);
+      return;
+    }
+    this.renderStatusState({
+      title: "OpenCode web UI disconnected",
+      description: reason,
+      actions: [
+        {
+          label: "Reconnect",
+          cta: true,
+          onClick: () => {
+            void this.connect();
+          }
+        },
+        {
+          label: "Open terminal",
+          onClick: () => {
+            void this.plugin.activateTerminalView();
+          }
+        }
+      ]
+    });
+  }
+  watchServiceState(statePath) {
+    this.stopServiceWatcher();
+    if (!statePath) return;
+    const directory = path10.dirname(statePath);
+    const fileName = path10.basename(statePath);
+    try {
+      this.serviceWatcher = fs7.watch(directory, (_eventType, changed) => {
+        if (changed && changed !== fileName) return;
+        if (this.serviceWatchTimer !== null) {
+          window.clearTimeout(this.serviceWatchTimer);
+        }
+        this.serviceWatchTimer = window.setTimeout(() => {
+          this.serviceWatchTimer = null;
+          void this.checkServiceChanged();
+        }, 500);
+      });
+      this.serviceWatcher.on("error", () => {
+        this.stopServiceWatcher();
+      });
+    } catch (e) {
+    }
+  }
+  stopServiceWatcher() {
+    if (this.serviceWatchTimer !== null) {
+      window.clearTimeout(this.serviceWatchTimer);
+      this.serviceWatchTimer = null;
+    }
+    if (this.serviceWatcher) {
+      try {
+        this.serviceWatcher.close();
+      } catch (e) {
+      }
+      this.serviceWatcher = null;
+    }
+  }
+  async checkServiceChanged() {
+    if (this.closing || !this.activeService) return;
+    const current = this.activeService;
+    const discovery = await discoverOpencodeService({
+      configuredEnvironment: this.plugin.settings.environmentVariables
+    });
+    if (this.closing) return;
+    if (discovery.status === "ready") {
+      if (discovery.service.url !== current.url || discovery.service.password !== current.password) {
+        const sessionId = await this.getCurrentSessionId();
+        const generation = ++this.connectionGeneration;
+        await this.mountGuest(discovery.service, discovery.statePath, sessionId, generation);
+      }
+      return;
+    }
+    if (this.activeService === current) {
+      this.activeService = null;
+      this.renderDiscoveryFailure(discovery);
+    }
+  }
+  async teardownGuest() {
+    var _a;
+    (_a = this.detachEscapeFocus) == null ? void 0 : _a.call(this);
+    this.detachEscapeFocus = null;
+    await this.adapter.detach();
+    if (this.guest) {
+      this.guest.remove();
+      this.guest = null;
+    }
+  }
+};
+
+// src/opencodeEditorSuggest.ts
+var import_obsidian8 = require("obsidian");
+var OpencodeEditorSuggest = class extends import_obsidian8.EditorSuggest {
   constructor(plugin) {
     super(plugin.app);
     this.plugin = plugin;
@@ -24363,8 +25845,7 @@ var OpencodeEditorSuggest = class extends import_obsidian7.EditorSuggest {
     const replacement = beforeTrigger.trimEnd() + afterTrigger;
     editor.replaceRange(replacement, { line: start.line, ch: 0 }, { line: start.line, ch: fullLine.length });
     if (promptText) {
-      this.plugin.pendingPrompt = promptText;
-      void this.plugin.newSession();
+      void this.plugin.submitPromptFromSuggest(promptText);
     }
     this.close();
   }
@@ -24395,11 +25876,25 @@ var SessionState = class {
 };
 
 // src/modules/viewCoordinator.ts
-var import_obsidian8 = require("obsidian");
+var import_obsidian9 = require("obsidian");
 var ViewCoordinator = class {
   constructor(workspace, config) {
     this.workspace = workspace;
     this.config = config;
+    this.lastFocusedSurface = null;
+  }
+  noteSurfaceFocused(surface) {
+    this.lastFocusedSurface = surface;
+  }
+  getLastFocusedSurface() {
+    return this.lastFocusedSurface;
+  }
+  getPreferredSurface(defaultView) {
+    if (defaultView === "web") return "web";
+    if (defaultView === "last-used" && this.lastFocusedSurface) {
+      return this.lastFocusedSurface;
+    }
+    return "terminal";
   }
   async activateTerminalView() {
     let leaf = this.workspace.getLeavesOfType(this.config.terminalViewType)[0];
@@ -24410,7 +25905,39 @@ var ViewCoordinator = class {
         await leaf.setViewState({ type: this.config.terminalViewType, active: true });
       }
     }
-    if (leaf) await this.revealTerminal(leaf);
+    if (leaf) {
+      this.noteSurfaceFocused("terminal");
+      await this.revealTerminal(leaf);
+    }
+    return leaf;
+  }
+  async activateWebView(options = {}) {
+    var _a, _b, _c, _d, _e;
+    const webViewType = this.config.webViewType;
+    if (!webViewType) return null;
+    let leaf = (_a = this.workspace.getLeavesOfType(webViewType)[0]) != null ? _a : null;
+    if (leaf) {
+      this.noteSurfaceFocused("web");
+      await this.revealWeb(leaf);
+      if (options.sessionId !== void 0) {
+        const view = leaf.view;
+        await ((_c = view.openSession) == null ? void 0 : _c.call(view, options.sessionId, (_b = options.directory) != null ? _b : null));
+      }
+      return leaf;
+    }
+    const tabLeaf = this.workspace.getLeaf("tab");
+    if (!tabLeaf) return null;
+    leaf = tabLeaf;
+    await leaf.setViewState({
+      type: webViewType,
+      active: true,
+      state: {
+        sessionId: (_d = options.sessionId) != null ? _d : null,
+        directory: (_e = options.directory) != null ? _e : null
+      }
+    });
+    this.noteSurfaceFocused("web");
+    await this.revealWeb(leaf);
     return leaf;
   }
   async activateConversationView() {
@@ -24425,33 +25952,69 @@ var ViewCoordinator = class {
     if (leaf) await this.workspace.revealLeaf(leaf);
     return leaf;
   }
-  async toggleTerminalSidebar() {
-    var _a;
+  async toggleTerminalSidebar(preferredSurface) {
+    var _a, _b, _c;
     const rightSplit = this.workspace.rightSplit;
     const isCollapsed = (_a = rightSplit == null ? void 0 : rightSplit.collapsed) != null ? _a : true;
     if (!isCollapsed) {
       rightSplit == null ? void 0 : rightSplit.toggle();
       return null;
-    } else {
-      let leaf = this.workspace.getLeavesOfType(this.config.terminalViewType)[0];
-      if (!leaf) {
-        const newLeaf = this.workspace.getRightLeaf(false);
-        if (newLeaf) {
-          leaf = newLeaf;
-          await leaf.setViewState({ type: this.config.terminalViewType, active: true });
-        }
-      }
-      if (leaf) await this.revealTerminal(leaf);
-      return leaf;
     }
+    const inRightSidebar = (leaf2) => {
+      if (!rightSplit || typeof leaf2.getRoot !== "function") return false;
+      return leaf2.getRoot() === rightSplit;
+    };
+    const webViewType = this.config.webViewType;
+    const sidebarWebLeaf = webViewType ? (_b = this.workspace.getLeavesOfType(webViewType).find(inRightSidebar)) != null ? _b : null : null;
+    const sidebarTerminalLeaf = (_c = this.workspace.getLeavesOfType(this.config.terminalViewType).find(inRightSidebar)) != null ? _c : null;
+    if (sidebarWebLeaf && (!sidebarTerminalLeaf || preferredSurface === "web" || this.lastFocusedSurface === "web")) {
+      this.noteSurfaceFocused("web");
+      await this.revealWeb(sidebarWebLeaf);
+      return sidebarWebLeaf;
+    }
+    if (sidebarTerminalLeaf) {
+      this.noteSurfaceFocused("terminal");
+      await this.revealTerminal(sidebarTerminalLeaf);
+      return sidebarTerminalLeaf;
+    }
+    if (preferredSurface === "web" && webViewType) {
+      const newLeaf = this.workspace.getRightLeaf(false);
+      if (newLeaf) {
+        await newLeaf.setViewState({ type: webViewType, active: true });
+        this.noteSurfaceFocused("web");
+        await this.revealWeb(newLeaf);
+        return newLeaf;
+      }
+      return null;
+    }
+    let leaf = this.workspace.getLeavesOfType(this.config.terminalViewType)[0];
+    if (!leaf) {
+      const newLeaf = this.workspace.getRightLeaf(false);
+      if (newLeaf) {
+        leaf = newLeaf;
+        await leaf.setViewState({ type: this.config.terminalViewType, active: true });
+      }
+    }
+    if (leaf) {
+      this.noteSurfaceFocused("terminal");
+      await this.revealTerminal(leaf);
+    }
+    return leaf;
   }
   async closeTerminal() {
     const leaves = [...this.workspace.getLeavesOfType(this.config.terminalViewType)];
     leaves.forEach((leaf) => leaf.detach());
   }
+  async closeWebView() {
+    const webViewType = this.config.webViewType;
+    if (!webViewType) return;
+    const leaves = [...this.workspace.getLeavesOfType(webViewType)];
+    leaves.forEach((leaf) => leaf.detach());
+  }
   async openOrRestartTerminal(restartFn) {
     let leaf = this.workspace.getLeavesOfType(this.config.terminalViewType)[0];
     if (leaf) {
+      this.noteSurfaceFocused("terminal");
       await this.revealTerminal(leaf);
       await restartFn();
       return leaf;
@@ -24459,6 +26022,7 @@ var ViewCoordinator = class {
       const rightLeaf = this.workspace.getRightLeaf(false);
       if (rightLeaf) {
         await rightLeaf.setViewState({ type: this.config.terminalViewType, active: true });
+        this.noteSurfaceFocused("terminal");
         await this.revealTerminal(rightLeaf);
         return rightLeaf;
       }
@@ -24467,19 +26031,37 @@ var ViewCoordinator = class {
   }
   async revealTerminal(leaf) {
     var _a, _b, _c;
-    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian8.View)) == null ? void 0 : _a.leaf;
+    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _a.leaf;
     const document2 = this.workspace.containerEl.ownerDocument;
     const activeElement = document2.activeElement;
     await this.workspace.revealLeaf(leaf);
     if (!this.workspace.getLeavesOfType(this.config.terminalViewType).includes(leaf)) return;
     const container = leaf.view.containerEl;
     if (!container.isConnected || container.clientWidth === 0 || container.clientHeight === 0) return;
-    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian8.View)) == null ? void 0 : _b.leaf;
+    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _b.leaf;
     if (currentLeaf !== activeLeaf && currentLeaf !== leaf) return;
     if (document2.activeElement !== activeElement && !container.contains(document2.activeElement)) return;
     this.workspace.setActiveLeaf(leaf, { focus: true });
     const view = leaf.view;
     (_c = view.focusTerminal) == null ? void 0 : _c.call(view);
+  }
+  async revealWeb(leaf) {
+    var _a, _b, _c;
+    const webViewType = this.config.webViewType;
+    if (!webViewType) return;
+    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _a.leaf;
+    const document2 = this.workspace.containerEl.ownerDocument;
+    const activeElement = document2.activeElement;
+    await this.workspace.revealLeaf(leaf);
+    if (!this.workspace.getLeavesOfType(webViewType).includes(leaf)) return;
+    const container = leaf.view.containerEl;
+    if (!container.isConnected || container.clientWidth === 0 || container.clientHeight === 0) return;
+    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _b.leaf;
+    if (currentLeaf !== activeLeaf && currentLeaf !== leaf) return;
+    if (document2.activeElement !== activeElement && !container.contains(document2.activeElement)) return;
+    this.workspace.setActiveLeaf(leaf, { focus: true });
+    const view = leaf.view;
+    (_c = view.focusWebView) == null ? void 0 : _c.call(view);
   }
 };
 
@@ -24558,15 +26140,15 @@ var SynchronizedOutput = class {
 
 // src/modules/ptySession.ts
 var import_child_process2 = require("child_process");
-var import_obsidian9 = require("obsidian");
-var fs7 = __toESM(require("fs"));
-var os7 = __toESM(require("os"));
-var path10 = __toESM(require("path"));
+var import_obsidian10 = require("obsidian");
+var fs9 = __toESM(require("fs"));
+var os8 = __toESM(require("os"));
+var path12 = __toESM(require("path"));
 
 // src/pty/windowsNodePty.ts
-var fs6 = __toESM(require("node:fs"));
-var os6 = __toESM(require("node:os"));
-var path9 = __toESM(require("node:path"));
+var fs8 = __toESM(require("node:fs"));
+var os7 = __toESM(require("node:os"));
+var path11 = __toESM(require("node:path"));
 var import_node_zlib = require("node:zlib");
 
 // src/pty/windowsNodePtyX64.ts
@@ -24582,14 +26164,14 @@ function materializeWindowsNodePty(architecture) {
   if (existing) return existing;
   const archive = architecture === "arm64" ? WINDOWS_NODE_PTY_ARM64 : WINDOWS_NODE_PTY_X64;
   const files = JSON.parse((0, import_node_zlib.gunzipSync)(Buffer.from(archive, "base64")).toString("utf8"));
-  const directory = fs6.mkdtempSync(path9.join(os6.tmpdir(), "obsidian-opencode-node-pty-"));
+  const directory = fs8.mkdtempSync(path11.join(os7.tmpdir(), "obsidian-opencode-node-pty-"));
   for (const [relative4, contents] of Object.entries(files)) {
-    const target = path9.resolve(directory, relative4);
-    if (path9.relative(directory, target).startsWith("..") || path9.isAbsolute(relative4)) throw new Error("Invalid PTY asset path");
-    fs6.mkdirSync(path9.dirname(target), { recursive: true });
-    fs6.writeFileSync(target, Buffer.from(contents, "base64"), { flag: "wx", mode: 384 });
+    const target = path11.resolve(directory, relative4);
+    if (path11.relative(directory, target).startsWith("..") || path11.isAbsolute(relative4)) throw new Error("Invalid PTY asset path");
+    fs8.mkdirSync(path11.dirname(target), { recursive: true });
+    fs8.writeFileSync(target, Buffer.from(contents, "base64"), { flag: "wx", mode: 384 });
   }
-  const entry = path9.join(directory, "lib", "index.js");
+  const entry = path11.join(directory, "lib", "index.js");
   materialized.set(architecture, entry);
   return entry;
 }
@@ -24782,9 +26364,9 @@ process.on("SIGTERM", () => {
 var materializedWindowsPtyJobHost = null;
 function materializeWindowsPtyJobHost() {
   if (materializedWindowsPtyJobHost) return materializedWindowsPtyJobHost;
-  const directory = fs7.mkdtempSync(path10.join(os7.tmpdir(), "obsidian-opencode-job-"));
-  const executable = path10.join(directory, "windows-pty-job-host.exe");
-  fs7.writeFileSync(executable, Buffer.from(WINDOWS_PTY_JOB_HOST_BASE64, "base64"), { flag: "wx", mode: 448 });
+  const directory = fs9.mkdtempSync(path12.join(os8.tmpdir(), "obsidian-opencode-job-"));
+  const executable = path12.join(directory, "windows-pty-job-host.exe");
+  fs9.writeFileSync(executable, Buffer.from(WINDOWS_PTY_JOB_HOST_BASE64, "base64"), { flag: "wx", mode: 448 });
   materializedWindowsPtyJobHost = executable;
   return executable;
 }
@@ -24844,7 +26426,7 @@ var PtySession = class {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i;
     this.windowsGracefulExitRequested = false;
     if (process.platform === "win32") {
-      const windowsBuild = Number(os7.release().split(".")[2]);
+      const windowsBuild = Number(os8.release().split(".")[2]);
       if (Number.isFinite(windowsBuild) && windowsBuild > 0 && windowsBuild < 18362) {
         terminal.writeln("\r\nOpenCode requires Windows 10 version 1903 (build 18362) or later for the packaged ConPTY backend.\r\n");
         return;
@@ -24856,7 +26438,7 @@ var PtySession = class {
       args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", executable, ...args];
       executable = resolveOpencodeExecutable("powershell.exe");
     }
-    const isFlatpak = process.platform !== "win32" && (fs7.existsSync("/.flatpak-info") || process.env.FLATPAK_ID);
+    const isFlatpak = process.platform !== "win32" && (fs9.existsSync("/.flatpak-info") || process.env.FLATPAK_ID);
     const environmentVariables = { COLORTERM: "truecolor", ...options.environmentVariables };
     const killToken = `opencode-pty-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     if (isFlatpak) {
@@ -24973,7 +26555,7 @@ Unable to start the OpenCode Windows PTY: ${message}\r
     (_h = ptyProcess.stdout) == null ? void 0 : _h.on("data", (chunk) => {
       const str = chunk.toString();
       if (str.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
-        new import_obsidian9.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
+        new import_obsidian10.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
       }
       const output = this.backend === 1 /* WindowsConPty */ ? stripWindowsConPtyProbeArtifact(str) : chunk;
       if (output.length > 0) synchronizedOutput.push(typeof output === "string" ? Buffer.from(output) : output);
@@ -24997,7 +26579,7 @@ Unable to start the OpenCode Windows PTY: ${message}\r
         terminal.write(chunk);
       }
       if (str.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
-        new import_obsidian9.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
+        new import_obsidian10.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
       }
     });
     ptyProcess.on("exit", (code, signal) => {
@@ -25142,7 +26724,7 @@ var PtySessionRegistry = class {
 
 // src/modules/opencodeStatus.ts
 var import_node_fs4 = require("node:fs");
-var path11 = __toESM(require("node:path"));
+var path13 = __toESM(require("node:path"));
 var OpencodeActivitySource = class {
   constructor(client, scopeDirectory) {
     this.client = client;
@@ -25227,12 +26809,12 @@ function canonicalPath(value) {
   try {
     return import_node_fs4.realpathSync.native(value);
   } catch (e) {
-    return path11.resolve(value);
+    return path13.resolve(value);
   }
 }
 function isSameOrInside(parent, candidate) {
-  const relative4 = path11.relative(canonicalPath(parent), canonicalPath(candidate));
-  return relative4 === "" || !relative4.startsWith(`..${path11.sep}`) && relative4 !== ".." && !path11.isAbsolute(relative4);
+  const relative4 = path13.relative(canonicalPath(parent), canonicalPath(candidate));
+  return relative4 === "" || !relative4.startsWith(`..${path13.sep}`) && relative4 !== ".." && !path13.isAbsolute(relative4);
 }
 var OpencodeStatusTracker = class {
   constructor() {
@@ -25241,7 +26823,7 @@ var OpencodeStatusTracker = class {
   }
   get status() {
     if (this.activeFile && this.sessions.some((session) => session.files.some((file) => {
-      const absoluteFile = path11.isAbsolute(file) ? path11.normalize(file) : path11.resolve(session.directory, file);
+      const absoluteFile = path13.isAbsolute(file) ? path13.normalize(file) : path13.resolve(session.directory, file);
       return canonicalPath(absoluteFile) === canonicalPath(this.activeFile);
     }))) {
       return { kind: "touched", tooltip: "OpenCode changed this note" };
@@ -25256,16 +26838,83 @@ var OpencodeStatusTracker = class {
   }
 };
 
-// src/icons.ts
-var OPENCODE_ICON_ID = "opencode-logo";
-var OPENCODE_ICON_SVG = `
-<g transform="translate(16.666667 8.333333) scale(0.277777778)" fill="currentColor" stroke="none">
-	<path d="M180 240H60V120H180V240Z" opacity="0.35" />
-	<path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" />
-</g>`;
+// src/modules/sessionSwitcher.ts
+function splitArgsString(raw) {
+  return raw.trim() ? raw.trim().split(/\s+/).filter(Boolean) : [];
+}
+function hasStandaloneOrExternalServerArg(args) {
+  for (const arg of args) {
+    if (arg === "--standalone") return "--standalone";
+    if (arg === "--server" || arg.startsWith("--server=")) return "--server";
+  }
+  return null;
+}
+var SessionSwitcher = class {
+  constructor(deps) {
+    this.deps = deps;
+  }
+  async switchTerminalToWeb(leaf, terminalView) {
+    var _a, _b;
+    let generation;
+    try {
+      generation = await this.deps.checkCliGeneration();
+    } catch (error) {
+      this.deps.notice(
+        error instanceof Error ? `Unable to verify OpenCode version: ${error.message}` : "Unable to verify OpenCode version before switching to web UI."
+      );
+      return false;
+    }
+    if (generation !== "v2") {
+      this.deps.notice("Web UI switching requires OpenCode v2.6+.");
+      return false;
+    }
+    const launchedArgs = terminalView.getLastLaunchArgs();
+    const effectiveArgs = launchedArgs.length > 0 ? launchedArgs : splitArgsString(this.deps.getConfiguredNewSessionArgs());
+    const blockedFlag = hasStandaloneOrExternalServerArg(effectiveArgs);
+    if (blockedFlag) {
+      this.deps.notice(
+        blockedFlag === "--standalone" ? "Cannot switch a --standalone terminal session to the shared web UI." : "Cannot switch a terminal launched with --server to the shared web UI."
+      );
+      return false;
+    }
+    const serviceResult = await this.deps.discoverService();
+    if (serviceResult.status === "unsupported") {
+      this.deps.notice("Web UI requires OpenCode v2.6+ (Rune).");
+      return false;
+    }
+    if (serviceResult.status !== "ready") {
+      this.deps.notice("OpenCode background service is not running. Start it in settings or open the web UI to start it before switching.");
+      return false;
+    }
+    const currentSession = await terminalView.getCurrentSession();
+    await leaf.setViewState({
+      type: this.deps.webViewType,
+      active: true,
+      state: {
+        sessionId: (_a = currentSession == null ? void 0 : currentSession.id) != null ? _a : null,
+        directory: (_b = currentSession == null ? void 0 : currentSession.directory) != null ? _b : null
+      }
+    });
+    return true;
+  }
+  async switchWebToTerminal(leaf, webView) {
+    const sessionId = await webView.getCurrentSessionId();
+    if (sessionId) {
+      const directory = await this.deps.resolveSessionDirectory(sessionId) || this.deps.getDefaultWorkingDirectory();
+      this.deps.seedTerminalSession({ id: sessionId, directory });
+    } else {
+      this.deps.seedTerminalSession(null);
+    }
+    await leaf.setViewState({
+      type: this.deps.terminalViewType,
+      active: true
+    });
+    return true;
+  }
+};
 
 // src/main.ts
-var OpencodePlugin = class extends import_obsidian10.Plugin {
+var OpencodePlugin = class extends import_obsidian11.Plugin {
   constructor() {
     super(...arguments);
     this.vaultRoot = "";
@@ -25300,10 +26949,46 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
     this.sessionState = new SessionState();
     this.viewCoordinator = new ViewCoordinator(this.app.workspace, {
       terminalViewType: OPENCODE_TERMINAL_VIEW_TYPE,
-      conversationViewType: OPENCODE_CONVERSATION_VIEW_TYPE
+      conversationViewType: OPENCODE_CONVERSATION_VIEW_TYPE,
+      webViewType: OPENCODE_WEB_VIEW_TYPE
+    });
+    this.sessionSwitcher = new SessionSwitcher({
+      terminalViewType: OPENCODE_TERMINAL_VIEW_TYPE,
+      webViewType: OPENCODE_WEB_VIEW_TYPE,
+      getDefaultWorkingDirectory: () => this.settings.defaultWorkingDirectory || this.vaultRoot,
+      getConfiguredNewSessionArgs: () => this.settings.newSessionArgs,
+      checkCliGeneration: async () => {
+        const cwd = this.settings.defaultWorkingDirectory || this.vaultRoot;
+        const client = new OpencodeClient(this.settings.opencodePath || "opencode", cwd, this.settings.environmentVariables);
+        return (await client.checkCompatibility()).generation;
+      },
+      discoverService: () => discoverOpencodeService({
+        configuredEnvironment: this.settings.environmentVariables
+      }),
+      resolveSessionDirectory: async (sessionId) => {
+        const discovery = await discoverOpencodeService({
+          configuredEnvironment: this.settings.environmentVariables
+        });
+        if (discovery.status === "ready") {
+          const fromService = await fetchServiceSessionDirectory(discovery.service, sessionId);
+          if (fromService) return fromService;
+        }
+        return this.settings.defaultWorkingDirectory || this.vaultRoot;
+      },
+      seedTerminalSession: (session) => {
+        if (session) {
+          this.sessionState.setOpenSession(session.id, session.directory);
+        } else {
+          this.sessionState.sessionArgs = null;
+          this.sessionState.sessionCwd = null;
+        }
+      },
+      notice: (message) => {
+        new import_obsidian11.Notice(message);
+      }
     });
     await this.loadSettings();
-    if (this.app.vault.adapter instanceof import_obsidian10.FileSystemAdapter) {
+    if (this.app.vault.adapter instanceof import_obsidian11.FileSystemAdapter) {
       this.vaultRoot = this.app.vault.adapter.getBasePath();
     } else {
       this.vaultRoot = "/";
@@ -25315,14 +27000,27 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
       (leaf) => new OpencodeTerminalView(leaf, this)
     );
     this.registerView(
+      OPENCODE_WEB_VIEW_TYPE,
+      (leaf) => new OpencodeWebView(leaf, this)
+    );
+    this.registerView(
       OPENCODE_CONVERSATION_VIEW_TYPE,
       (leaf) => new OpencodeConversationView(leaf, this)
     );
-    (0, import_obsidian10.addIcon)(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
-    this.addRibbonIcon(OPENCODE_ICON_ID, "Opencode terminal", (evt) => {
-      void this.activateTerminalView();
+    this.registerEvent(this.app.workspace.on("active-leaf-change", (leaf) => {
+      if (!leaf) return;
+      const type = leaf.view.getViewType();
+      if (type === OPENCODE_TERMINAL_VIEW_TYPE) {
+        this.viewCoordinator.noteSurfaceFocused("terminal");
+      } else if (type === OPENCODE_WEB_VIEW_TYPE) {
+        this.viewCoordinator.noteSurfaceFocused("web");
+      }
+    }));
+    (0, import_obsidian11.addIcon)(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
+    this.addRibbonIcon(OPENCODE_ICON_ID, "Opencode terminal", (_evt) => {
+      void this.activatePreferredView();
     });
-    this.addRibbonIcon("message-circle", "Opencode conversations", (evt) => {
+    this.addRibbonIcon("message-circle", "Opencode conversations", (_evt) => {
       void this.activateConversationView();
     });
     this.addCommand({
@@ -25333,8 +27031,27 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
       }
     });
     this.addCommand({
+      id: "open-web-ui",
+      name: "Open web UI",
+      callback: () => {
+        void this.activateWebView();
+      }
+    });
+    this.addCommand({
+      id: "switch-surface",
+      name: "Switch between terminal and web UI",
+      checkCallback: (checking) => {
+        const target = this.findSwitchTargetLeaf();
+        if (!target) return false;
+        if (!checking) {
+          void this.switchSurface(target);
+        }
+        return true;
+      }
+    });
+    this.addCommand({
       id: "toggle-terminal-sidebar",
-      name: "Toggle terminal in sidebar",
+      name: "Toggle in sidebar",
       callback: () => {
         void this.toggleTerminalSidebar();
       }
@@ -25410,8 +27127,17 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
       },
       revealTerminal: () => this.activateTerminalView(),
       notice: (message) => {
-        new import_obsidian10.Notice(message);
-      }
+        new import_obsidian11.Notice(message);
+      },
+      isWebTargetPreferred: () => this.isWebTargetPreferredForSharedCommand(),
+      revealWeb: () => this.activateWebView(),
+      deliverToWeb: async (reference) => {
+        var _a;
+        const view = (_a = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE)[0]) == null ? void 0 : _a.view;
+        if (!(view instanceof OpencodeWebView)) return false;
+        return view.insertComposerText(` ${formatLineReferenceText(reference)} `);
+      },
+      copyToClipboard: (text) => navigator.clipboard.writeText(text)
     }));
     this.addSettingTab(new OpencodeSettingTab(this.app, this));
     this.registerEditorSuggest(new OpencodeEditorSuggest(this));
@@ -25449,7 +27175,7 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
     });
   }
   setupStatusBar() {
-    if (!import_obsidian10.Platform.isDesktopApp) return;
+    if (!import_obsidian11.Platform.isDesktopApp) return;
     const item = this.addStatusBarItem();
     item.addClass("opencode-status-bar-item");
     this.statusButton = item.createEl("button", {
@@ -25457,13 +27183,13 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
       attr: { type: "button" }
     });
     const icon = this.statusButton.createSpan({ cls: "opencode-status-icon", attr: { "aria-hidden": "true" } });
-    (0, import_obsidian10.setIcon)(icon, "terminal");
+    (0, import_obsidian11.setIcon)(icon, "terminal");
     this.statusBadge = this.statusButton.createSpan({
       cls: "opencode-status-badge",
       attr: { "aria-hidden": "true" }
     });
     this.registerDomEvent(this.statusButton, "click", () => {
-      void this.activateTerminalView();
+      void this.activateMostRecentOrPreferredView();
     });
     this.statusTracker = new OpencodeStatusTracker();
     this.updateStatusActiveFile(this.app.workspace.getActiveFile());
@@ -25503,7 +27229,7 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
   }
   updateStatusActiveFile(file) {
     if (!this.statusTracker) return;
-    this.statusTracker.updateActiveFile(file ? path12.join(this.vaultRoot, file.path) : null);
+    this.statusTracker.updateActiveFile(file ? path14.join(this.vaultRoot, file.path) : null);
     this.renderStatus(this.statusTracker.status);
   }
   renderStatus(status) {
@@ -25517,15 +27243,97 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
   async activateTerminalView() {
     await this.viewCoordinator.activateTerminalView();
   }
+  async activateWebView(options = {}) {
+    await this.viewCoordinator.activateWebView(options);
+  }
+  async activatePreferredView() {
+    if (this.viewCoordinator.getPreferredSurface(this.settings.defaultView) === "web") {
+      await this.activateWebView();
+      return;
+    }
+    await this.activateTerminalView();
+  }
+  async activateMostRecentOrPreferredView() {
+    const lastFocused = this.viewCoordinator.getLastFocusedSurface();
+    const hasWeb = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE).length > 0;
+    const hasTerminal = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE).length > 0;
+    if (lastFocused === "web" && hasWeb) {
+      await this.activateWebView();
+      return;
+    }
+    if (lastFocused === "terminal" && hasTerminal) {
+      await this.activateTerminalView();
+      return;
+    }
+    if (hasWeb && !hasTerminal) {
+      await this.activateWebView();
+      return;
+    }
+    await this.activatePreferredView();
+  }
+  async reconnectWebViews() {
+    for (const leaf of this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE)) {
+      if (leaf.view instanceof OpencodeWebView) {
+        await leaf.view.reconnect();
+      }
+    }
+  }
   async activateConversationView() {
     await this.viewCoordinator.activateConversationView();
   }
   async toggleTerminalSidebar() {
-    await this.viewCoordinator.toggleTerminalSidebar();
+    await this.viewCoordinator.toggleTerminalSidebar(
+      this.viewCoordinator.getPreferredSurface(this.settings.defaultView)
+    );
   }
   async newSession() {
+    const prompt = this.sessionState.pendingPrompt;
+    if (this.viewCoordinator.getPreferredSurface(this.settings.defaultView) === "web") {
+      if (prompt) {
+        const sentToWeb = await this.trySendPromptToWebUi(prompt);
+        if (sentToWeb) {
+          this.sessionState.pendingPrompt = null;
+          return;
+        }
+      } else {
+        const discovery = await discoverOpencodeService({
+          configuredEnvironment: this.settings.environmentVariables
+        });
+        if (discovery.status === "ready") {
+          await this.activateWebView({ sessionId: null, directory: this.settings.defaultWorkingDirectory || this.vaultRoot });
+          return;
+        }
+      }
+    }
     this.sessionState.setNewSession();
     await this.openOrRestartTerminal();
+  }
+  async submitPromptFromSuggest(prompt) {
+    if (this.isWebTargetPreferredForSharedCommand() || this.viewCoordinator.getPreferredSurface(this.settings.defaultView) === "web") {
+      const sentToWeb = await this.trySendPromptToWebUi(prompt);
+      if (sentToWeb) return;
+    }
+    this.pendingPrompt = prompt;
+    this.sessionState.setNewSession();
+    await this.openOrRestartTerminal();
+  }
+  async trySendPromptToWebUi(prompt) {
+    const discovery = await discoverOpencodeService({
+      configuredEnvironment: this.settings.environmentVariables
+    });
+    if (discovery.status !== "ready") return false;
+    const directory = this.settings.defaultWorkingDirectory || this.vaultRoot;
+    try {
+      const sessionId = await createServiceSessionAndPrompt(discovery.service, {
+        directory,
+        prompt
+      });
+      await this.activateWebView({ sessionId, directory });
+      return true;
+    } catch (error) {
+      console.debug("Unable to send prompt to OpenCode web UI service", error);
+      return false;
+    }
   }
   async continueLastSession() {
     this.sessionState.setContinueLastSession();
@@ -25535,23 +27343,41 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
     this.sessionState.setOpenSession(sessionId, directory);
     await this.openOrRestartTerminal();
   }
+  async openWebWithSession(sessionId, directory) {
+    await this.activateWebView({ sessionId, directory });
+  }
   async copySessionLink(session) {
     await copySessionUrl(
       this.app.vault.getName(),
       session,
       (url) => navigator.clipboard.writeText(url),
       (message) => {
-        new import_obsidian10.Notice(message);
+        new import_obsidian11.Notice(message);
       }
     );
   }
   async copyCurrentSessionLink() {
-    var _a;
-    const views = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE).map((leaf) => leaf.view).filter((view2) => view2 instanceof OpencodeTerminalView);
-    const view = (_a = this.app.workspace.getActiveViewOfType(OpencodeTerminalView)) != null ? _a : views.length === 1 ? views[0] : null;
-    const session = await (view == null ? void 0 : view.getCurrentSession());
+    const activeTerminal = this.app.workspace.getActiveViewOfType(OpencodeTerminalView);
+    const activeWeb = this.app.workspace.getActiveViewOfType(OpencodeWebView);
+    let session = null;
+    if (activeWeb) {
+      session = await activeWeb.getCurrentSession();
+    } else if (activeTerminal) {
+      session = await activeTerminal.getCurrentSession();
+    } else {
+      const terminalViews = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE).map((leaf) => leaf.view).filter((view) => view instanceof OpencodeTerminalView);
+      const webViews = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE).map((leaf) => leaf.view).filter((view) => view instanceof OpencodeWebView);
+      const total = terminalViews.length + webViews.length;
+      if (total === 1) {
+        session = webViews[0] ? await webViews[0].getCurrentSession() : await terminalViews[0].getCurrentSession();
+      } else if (this.viewCoordinator.getLastFocusedSurface() === "web" && webViews.length === 1) {
+        session = await webViews[0].getCurrentSession();
+      } else if (this.viewCoordinator.getLastFocusedSurface() === "terminal" && terminalViews.length === 1) {
+        session = await terminalViews[0].getCurrentSession();
+      }
+    }
     if (!session) {
-      new import_obsidian10.Notice("No opened session could be identified. Open a session in an OpenCode V2 terminal, or select it in conversations and use Copy session link.");
+      new import_obsidian11.Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI, or select it in conversations and use copy session link.");
       return;
     }
     await this.copySessionLink(session);
@@ -25564,10 +27390,52 @@ var OpencodePlugin = class extends import_obsidian10.Plugin {
       const client = new OpencodeClient(this.settings.opencodePath, session.directory, this.settings.environmentVariables);
       const compatibility = await client.checkCompatibility();
       await client.requireSession(session.id, compatibility.generation);
-      if (!this.unloading) await this.openTerminalWithSession(session.id, session.directory);
+      if (this.unloading) return;
+      if (compatibility.generation === "v2" && this.viewCoordinator.getPreferredSurface(this.settings.defaultView) === "web") {
+        const discovery = await discoverOpencodeService({
+          configuredEnvironment: this.settings.environmentVariables
+        });
+        if (discovery.status === "ready") {
+          await this.openWebWithSession(session.id, session.directory);
+          return;
+        }
+      }
+      await this.openTerminalWithSession(session.id, session.directory);
     } catch (error) {
-      new import_obsidian10.Notice(`Unable to open session link: ${error instanceof Error ? error.message : "session unavailable"}`);
+      new import_obsidian11.Notice(`Unable to open session link: ${error instanceof Error ? error.message : "session unavailable"}`);
     }
+  }
+  findSwitchTargetLeaf() {
+    var _a, _b, _c, _d;
+    const activeTerminal = this.app.workspace.getActiveViewOfType(OpencodeTerminalView);
+    if (activeTerminal) return activeTerminal.leaf;
+    const activeWeb = this.app.workspace.getActiveViewOfType(OpencodeWebView);
+    if (activeWeb) return activeWeb.leaf;
+    const terminalLeaves = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE);
+    const webLeaves = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE);
+    const lastFocused = this.viewCoordinator.getLastFocusedSurface();
+    if (lastFocused === "web" && webLeaves.length > 0) return webLeaves[0];
+    if (lastFocused === "terminal" && terminalLeaves.length > 0) return terminalLeaves[0];
+    if (terminalLeaves.length + webLeaves.length === 1) {
+      return (_b = (_a = terminalLeaves[0]) != null ? _a : webLeaves[0]) != null ? _b : null;
+    }
+    return (_d = (_c = terminalLeaves[0]) != null ? _c : webLeaves[0]) != null ? _d : null;
+  }
+  async switchSurface(leaf) {
+    if (leaf.view instanceof OpencodeTerminalView) {
+      return this.sessionSwitcher.switchTerminalToWeb(leaf, leaf.view);
+    }
+    if (leaf.view instanceof OpencodeWebView) {
+      return this.sessionSwitcher.switchWebToTerminal(leaf, leaf.view);
+    }
+    return false;
+  }
+  isWebTargetPreferredForSharedCommand() {
+    const webLeaves = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE);
+    if (webLeaves.length === 0) return false;
+    const terminalLeaves = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE);
+    if (terminalLeaves.length === 0) return true;
+    return this.viewCoordinator.getLastFocusedSurface() === "web";
   }
   async openOrRestartTerminal() {
     await this.viewCoordinator.openOrRestartTerminal(async () => {

@@ -1,6 +1,13 @@
-import { App, PluginSettingTab, Setting, SettingDefinitionItem } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting, SettingDefinitionItem } from "obsidian";
 import type OpencodePlugin from "./main";
+import { DefaultViewSetting } from "./settings";
 import { parseEnvironmentVariables, serializeEnvironmentVariables } from "./utils/environment";
+import {
+	discoverOpencodeService,
+	redactServiceForDiagnostics,
+	startOpencodeService,
+} from "./modules/opencodeService";
+import { OpencodeClient } from "./utils/opencode";
 
 const environmentVariableFormat = "NAME=value";
 const environmentVariableExample = [
@@ -9,6 +16,16 @@ const environmentVariableExample = [
 	"GIT_EDITOR=/usr/bin/nvim",
 	"OPENCODE_DISABLE_TERMINAL_TITLE=1",
 ].join("\n");
+
+const DEFAULT_VIEW_OPTIONS: Record<DefaultViewSetting, string> = {
+	terminal: "Terminal",
+	web: "Web UI",
+	"last-used": "Last used",
+};
+
+function isDefaultViewSetting(value: unknown): value is DefaultViewSetting {
+	return value === "terminal" || value === "web" || value === "last-used";
+}
 
 export class OpencodeSettingTab extends PluginSettingTab {
 	plugin: OpencodePlugin;
@@ -20,6 +37,11 @@ export class OpencodeSettingTab extends PluginSettingTab {
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
 		return [
+			{
+				name: "Default view",
+				desc: "Choose whether opencode opens in the integrated terminal, the embedded rune web UI (opencode v2.6+), or the last used surface.",
+				control: { type: "dropdown", key: "defaultView", options: DEFAULT_VIEW_OPTIONS },
+			},
 			{
 				name: "Opencode path",
 				desc: "Leave empty to auto-detect opencode, or enter an executable name, ~/ path, or full path.",
@@ -72,6 +94,7 @@ export class OpencodeSettingTab extends PluginSettingTab {
 
 	getControlValue(key: string): unknown {
 		switch (key) {
+			case "defaultView": return this.plugin.settings.defaultView;
 			case "opencodePath": return this.plugin.settings.opencodePath;
 			case "defaultWorkingDirectory": return this.plugin.settings.defaultWorkingDirectory;
 			case "environmentVariables": return serializeEnvironmentVariables(this.plugin.settings.environmentVariables);
@@ -85,6 +108,9 @@ export class OpencodeSettingTab extends PluginSettingTab {
 
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		switch (key) {
+			case "defaultView":
+				if (isDefaultViewSetting(value)) this.plugin.settings.defaultView = value;
+				break;
 			case "opencodePath":
 				if (typeof value === "string") this.plugin.settings.opencodePath = value.trim();
 				break;
@@ -115,6 +141,20 @@ export class OpencodeSettingTab extends PluginSettingTab {
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
+
+		new Setting(containerEl)
+			.setName("Default view")
+			.setDesc("Choose whether opencode opens in the integrated terminal, the embedded rune web UI (opencode v2.6+), or the last used surface.")
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOptions(DEFAULT_VIEW_OPTIONS)
+					.setValue(this.plugin.settings.defaultView)
+					.onChange(async (value) => {
+						if (!isDefaultViewSetting(value)) return;
+						this.plugin.settings.defaultView = value;
+						await this.plugin.saveSettings();
+					})
+			);
 
 		new Setting(containerEl)
 			.setName("Opencode path")
@@ -213,5 +253,73 @@ export class OpencodeSettingTab extends PluginSettingTab {
 						await this.plugin.saveSettings();
 					})
 			);
+
+		const webStatusSetting = new Setting(containerEl)
+			.setName("Web UI service status")
+			.setDesc("Checking local opencode v2.6+ background service...");
+
+		const refreshWebStatus = async () => {
+			webStatusSetting.setDesc("Checking local opencode v2.6+ background service...");
+			const cwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
+			let cliLabel = "CLI: unknown";
+			try {
+				const compat = await new OpencodeClient(
+					this.plugin.settings.opencodePath || "opencode",
+					cwd,
+					this.plugin.settings.environmentVariables
+				).checkCompatibility();
+				cliLabel = `CLI: ${compat.generation}`;
+			} catch {
+				cliLabel = "CLI: unavailable";
+			}
+			const discovery = await discoverOpencodeService({
+				configuredEnvironment: this.plugin.settings.environmentVariables,
+			});
+			const diagnostics = redactServiceForDiagnostics(discovery);
+			if (diagnostics.status === "ready") {
+				const versionLabel = diagnostics.version ? ` v${diagnostics.version}` : "";
+				webStatusSetting.setDesc(`${cliLabel} | Background service running on ${diagnostics.url}${versionLabel}.`);
+			} else if (diagnostics.status === "unsupported") {
+				webStatusSetting.setDesc(`${cliLabel} | ${diagnostics.reason ?? "Web UI requires OpenCode v2.6+."}`);
+			} else {
+				webStatusSetting.setDesc(`${cliLabel} | Background service stopped (${diagnostics.reason ?? "not running"}).`);
+			}
+		};
+
+		webStatusSetting
+			.addButton((button) =>
+				button
+					.setButtonText("Start background service")
+					.onClick(async () => {
+						button.setDisabled(true);
+						try {
+							const cwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
+							const started = await startOpencodeService({
+								opencodePath: this.plugin.settings.opencodePath || "opencode",
+								cwd,
+								configuredEnvironment: this.plugin.settings.environmentVariables,
+							});
+							if (started.status === "ready") {
+								new Notice(`OpenCode service running on ${started.service.url}`);
+								await this.plugin.reconnectWebViews();
+							} else {
+								new Notice(started.reason);
+							}
+						} finally {
+							button.setDisabled(false);
+							await refreshWebStatus();
+						}
+					})
+			)
+			.addButton((button) =>
+				button
+					.setButtonText("Reconnect")
+					.onClick(async () => {
+						await refreshWebStatus();
+						await this.plugin.reconnectWebViews();
+					})
+			);
+
+		void refreshWebStatus();
 	}
 }
