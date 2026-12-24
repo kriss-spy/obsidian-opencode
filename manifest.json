@@ -1,7 +1,7 @@
 {
 	"id": "opencode",
 	"name": "OpenCode",
-	"version": "2.4.2",
+	"version": "2.5.0",
 	"minAppVersion": "1.7.2",
 	"description": "Embed OpenCode CLI terminal and v2.6+ Rune web UI sessions with same-session switching and conversation history in your vault.",
 	"author": "krisspy",
