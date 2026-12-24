@@ -1,6 +1,6 @@
 {
   "name": "obsidian-opencode",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "description": "OpenCode CLI wrapper for Obsidian",
   "main": "main.js",
   "scripts": {
@@ -12,6 +12,7 @@
     "test:obsidian": "npm run build && wdio run ./wdio.conf.mts",
     "ci:install-opencode": "node scripts/install-ci-opencode.mjs",
     "test:obsidian:real": "npm run build && node scripts/run-real-opencode-tests.mjs",
+    "test:obsidian:real-web": "npm run build && wdio run ./wdio.real-web.conf.mts",
     "test:obsidian:real-workflows": "npm run build && cross-env OPENCODE_REAL_E2E=1 wdio run ./wdio.real-workflows.conf.mts",
     "test:obsidian:smoke": "npm run build && cross-env OBSIDIAN_TEST_GREP='\\[smoke\\]' wdio run ./wdio.conf.mts",
     "test:obsidian:macos-ime": "npm run build && cross-env OBSIDIAN_TEST_GREP='#26' wdio run ./wdio.conf.mts",

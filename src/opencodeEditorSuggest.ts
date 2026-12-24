@@ -62,8 +62,7 @@ export class OpencodeEditorSuggest extends EditorSuggest<OpencodeSuggestion> {
 
 		// Store the prompt and trigger a new session
 		if (promptText) {
-			this.plugin.pendingPrompt = promptText;
-			void this.plugin.newSession();
+			void this.plugin.submitPromptFromSuggest(promptText);
 		}
 
 		this.close();

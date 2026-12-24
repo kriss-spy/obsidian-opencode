@@ -48,21 +48,63 @@ export function deliverLineReference(
 	return "mention";
 }
 
+export function formatLineReferenceText(reference: FileLineReference): string {
+	const range = reference.lineStart === reference.lineEnd
+		? String(reference.lineStart)
+		: `${reference.lineStart}-${reference.lineEnd}`;
+	if (/[\s@]/.test(reference.filePath) || hasControlCharacter(reference.filePath)) {
+		return `File ${JSON.stringify(reference.filePath)} (lines ${range})`;
+	}
+	return `@${reference.filePath}#${range}`;
+}
+
 export function activeLineReferenceCommand(context: {
 	findTerminal: () => ActiveLineReferenceTarget | null;
 	revealTerminal: () => Promise<void>;
 	notice: (message: string) => void;
+	isWebTargetPreferred?: () => boolean;
+	revealWeb?: () => Promise<void>;
+	deliverToWeb?: (reference: FileLineReference) => Promise<boolean>;
+	copyToClipboard?: (text: string) => Promise<void>;
 }): Command {
 	return {
 		id: "reference-active-line",
-		name: "Add active line or selection to terminal",
+		name: "Add active line or selection",
 		editorCheckCallback: (checking, editor: Editor, view) => {
 			const file = view.file;
 			if (!file || file.extension !== "md") return false;
 			if (checking) return true;
 			// Capture and deliver before reveal can change the active editor/session.
 			const reference = captureLineReference(file.path, editor.getCursor("from"), editor.getCursor("to"));
-			const delivered = context.findTerminal()?.addFileReference(reference) ?? false;
+			const terminal = context.findTerminal();
+			const preferWeb = context.isWebTargetPreferred?.() ?? false;
+			if (preferWeb) {
+				const formatted = formatLineReferenceText(reference);
+				const fallbackToClipboard = () => {
+					if (!context.copyToClipboard) {
+						context.notice("Could not insert into the web UI composer. Open a session first.");
+						return;
+					}
+					void context.copyToClipboard(formatted)
+						.then(() => context.notice("Copied line reference to clipboard. Paste it into the web UI composer, or switch to terminal for direct attachments."))
+						.catch(() => context.notice("Unable to copy line reference to clipboard."));
+				};
+				if (context.deliverToWeb) {
+					void (async () => {
+						try {
+							await context.revealWeb?.();
+							const inserted = await context.deliverToWeb!(reference);
+							if (!inserted) fallbackToClipboard();
+						} catch {
+							fallbackToClipboard();
+						}
+					})();
+					return true;
+				}
+				fallbackToClipboard();
+				return true;
+			}
+			const delivered = terminal?.addFileReference(reference) ?? false;
 			if (!delivered) {
 				context.notice("Open or restart the OpenCode terminal before adding a line reference.");
 				return true;

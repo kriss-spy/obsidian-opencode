@@ -202,6 +202,13 @@ export class OpencodeConversationView extends ItemView {
 			void this.plugin.openTerminalWithSession(session.id, session.directory);
 		});
 
+		if (this.cliGeneration === "v2") {
+			const openWebBtn = actions.createEl("button", { text: "Open in web UI", attr: { type: "button" } });
+			openWebBtn.addEventListener("click", () => {
+				void this.plugin.openWebWithSession(session.id, session.directory);
+			});
+		}
+
 		const exportBtn = actions.createEl("button", { text: "Export to note" });
 		exportBtn.addEventListener("click", () => {
 			void this.exportSessionToNote(session);

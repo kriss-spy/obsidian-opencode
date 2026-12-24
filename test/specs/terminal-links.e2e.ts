@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { browser, expect } from "@wdio/globals";
@@ -9,6 +9,9 @@ import sidebarTableHttp from "../fixtures/sidebar-table-http";
 import sidebarOutputNotes from "../fixtures/sidebar-output-notes";
 import tableHttpLinks from "../fixtures/table-http-links";
 import userInputHttp, { resizedUserInputHttp, wrappedBlockUserInputHttp, sidebarUserInputHttp } from "../fixtures/user-input-http";
+import * as fishSlopBuffer from "../fixtures/issue-81-fishslop-wrapped-urls.json";
+import * as minimaxBuffer from "../fixtures/issue-81-minimax-hardwrap.json";
+import * as fishSlopNoteBuffer from "../fixtures/issue-81-fishslop-note.json";
 
 const notePath = "Terminal links/中文 My note.md";
 const mixedFragments = [
@@ -142,13 +145,21 @@ async function activationState(): Promise<string> {
 		return { hovered: links?.hovered?.text, pressed: links?.pressed && { text: links.pressed.link.text, dragged: links.pressed.dragged, modified: links.pressed.modified, handled: links.pressed.handled },
 			selected: view?.terminal.hasSelection(), mouse: view?.terminal.modes.mouseTrackingMode, cols: view?.terminal.cols, rows: view?.terminal.rows,
 			external: (window as any).__terminalLinkExternal, input: (window as any).__terminalLinkInput,
-			trace: (window as any).__terminalLinkTrace, activeFile: (window as any).app.workspace.getActiveFile()?.path, tabs: (window as any).app.workspace.getLeavesOfType("markdown").length };
+			trace: (window as any).__terminalLinkTrace, activeFile: (window as any).app.workspace.getActiveFile()?.path, tabs: (window as any).app.workspace.getLeavesOfType("markdown").length,
+			cursor: (window as any).app.workspace.activeLeaf?.view?.editor?.getCursor?.() };
 	}));
 }
 
 async function waitActivation(predicate: () => Promise<boolean>): Promise<void> {
 	try { await browser.waitUntil(predicate); }
 	catch (error) { throw new Error(`${String(error)} ${await activationState()}`); }
+}
+
+async function waitCursor(line: number, ch: number): Promise<void> {
+	await waitActivation(() => browser.execute((expectedLine: number, expectedCh: number) => {
+		const cursor = (window as any).app.workspace.activeLeaf?.view?.editor?.getCursor?.();
+		return cursor?.line === expectedLine && cursor?.ch === expectedCh;
+	}, line, ch));
 }
 
 async function externalCalls(): Promise<string[]> {
@@ -224,6 +235,84 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 			const folder = app.vault.getAbstractFileByPath("Terminal links");
 			if (folder) await app.vault.delete(folder, true);
 		});
+	});
+
+	for (const kind of ["URLs", "encoded note", "MiniMax hover"] as const) it(`replays live CloudNotes ${kind} with complete hover ranges (#81)`, async function () {
+		const fixture = kind === "URLs" ? fishSlopBuffer : kind === "MiniMax hover" ? minimaxBuffer : fishSlopNoteBuffer;
+		const note = kind === "MiniMax hover" ? "study/AI/explore AI/AIGC/platforms/minimax design.md" : "study/AI/DL/LLM/model comparison/benchmarks/misce/FishSlop.md";
+		const original = await browser.execute(async (cols: number, note: string) => {
+			const app = (window as any).app;
+			const parts = note.split("/");
+			for (let i = 1; i < parts.length; i++) {
+				const folder = parts.slice(0, i).join("/");
+				if (!app.vault.getAbstractFileByPath(folder)) await app.vault.createFolder(folder);
+			}
+			if (!app.vault.getAbstractFileByPath(note)) await app.vault.create(note, "# FishSlop\n");
+			const view = app.workspace.getLeavesOfType("opencode-terminal")[0].view;
+			const parent = view.terminal.element.parentElement;
+			const original = { width: parent.style.width, font: view.terminal.options.fontSize };
+			view.terminal.options.fontSize = 8;
+			view.fitAddon.fit();
+			for (let attempt = 0; attempt < 4; attempt++) {
+				const rect = view.terminal.element.querySelector(".xterm-screen").getBoundingClientRect();
+				parent.style.width = `${parent.getBoundingClientRect().width + (cols + 0.5 - view.terminal.cols) * rect.width / view.terminal.cols}px`;
+				view.fitAddon.fit();
+				if (view.terminal.cols === cols) break;
+			}
+			view.fitAddon.fit();
+			(window as any).__terminalLinkExternal = [];
+			(window as any).__terminalLinkInput = [];
+			return original;
+		}, fixture.cols, note);
+		try {
+			await render(fixture.lines.map(line => line.text).join("\r\n"), true);
+			expect(await browser.execute(() => (window as any).app.workspace.getLeavesOfType("opencode-terminal")[0].view.terminal.cols)).toBe(fixture.cols);
+			const targets = kind === "URLs" ? [
+				"https://x.com/theo/status/2095599934766764338",
+				"https://x.com/theo/status/2095751225283350624",
+				"https://x.com/theo/status/2119926277801144695",
+				"https://x.com/theo/status/2119948914023653845",
+			] : [kind === "MiniMax hover" ? note : note.replace(" ", "%20")];
+			for (const target of targets) {
+				const point = await linkPoint(target, kind === "MiniMax hover");
+				if (kind === "MiniMax hover") expect(point.range.start.y).toBe(21);
+				// Cross a different buffer row to invalidate xterm's same-row
+				// hover cache, as the ordinary click helper does below.
+				const neutral = await browser.execute(() => {
+					const terminal = (window as any).app.workspace.getLeavesOfType("opencode-terminal")[0].view.terminal;
+					const rect = terminal.element.querySelector(".xterm-screen").getBoundingClientRect();
+					return { x: Math.round(rect.left + rect.width / terminal.cols / 2), y: Math.round(rect.top + rect.height / terminal.rows / 2) };
+				});
+				await browser.action("pointer").move({ ...neutral, origin: "viewport" }).perform();
+				await browser.action("pointer").move({ x: point.x, y: point.y, origin: "viewport" }).perform();
+				await waitActivation(() => browser.execute((target: string, count: number) => {
+					const view = (window as any).app.workspace.getLeavesOfType("opencode-terminal")[0].view;
+					return view.terminalLinks.hovered?.text === target && document.querySelectorAll(".opencode-terminal-link-underline").length === count;
+				}, target, kind === "encoded note" ? 3 : 2));
+				if (kind === "URLs") {
+					await clickLink(target, true);
+					await clickLink(target, true, true);
+				} else {
+					await browser.execute(() => { (window as any).__terminalLinkInput = []; });
+					await clickLink(target, false, kind === "MiniMax hover");
+					await waitActivation(() => browser.execute((note: string) => (window as any).app.workspace.getActiveFile()?.path === note, note));
+					expect(await browser.execute(() => (window as any).__terminalLinkInput.filter((data: string) => data.startsWith("\x1b[<")))).toEqual([]);
+					await clickLink(target, true, true);
+					await waitActivation(() => browser.execute((note: string) => (window as any).app.workspace.getActiveFile()?.path === note, note));
+				}
+			}
+			expect(await externalCalls()).toEqual(kind === "URLs" ? targets.flatMap(target => [target, target]) : []);
+			const evidence = path.resolve("test-results/issue81");
+			mkdirSync(evidence, { recursive: true });
+			await browser.saveScreenshot(path.join(evidence, kind === "URLs" ? "captured-urls.png" : "encoded-note-opened.png"));
+		} finally {
+			await browser.execute((original: { width: string; font: number }) => {
+				const view = (window as any).app.workspace.getLeavesOfType("opencode-terminal")[0].view;
+				view.terminal.options.fontSize = original.font;
+				view.terminal.element.parentElement.style.width = original.width;
+				view.fitAddon.fit();
+			}, original);
+		}
 	});
 
 	for (const fixture of [userInputHttp, resizedUserInputHttp, wrappedBlockUserInputHttp, sidebarUserInputHttp]) it(`opens all three wrapped user-input URLs at ${fixture.cols} columns (#68)`, async function () {
@@ -315,6 +404,7 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 		expect(point.range.end.y).toBeGreaterThan(point.range.start.y);
 		await clickLink(text, false, true);
 		await waitActivation(() => browser.execute((notePath: string) => (window as any).app.workspace.getActiveFile()?.path === notePath, notePath));
+		await waitCursor(2, 4);
 		const state = await browser.execute(() => {
 			const app = (window as any).app;
 			const editor = app.workspace.activeLeaf.view.editor;
@@ -332,6 +422,7 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 		await render(`Side terminal: ${absolute}`);
 		await clickLink(absolute, true, true);
 		await waitActivation(() => browser.execute((tabCount: number) => (window as any).app.workspace.getLeavesOfType("markdown").length > tabCount, tabCount));
+		await waitCursor(4, 0);
 		const cursor = await browser.execute(() => (window as any).app.workspace.activeLeaf.view.editor.getCursor());
 		expect(cursor.line).toBe(4);
 		expect(cursor.ch).toBe(0);
@@ -349,6 +440,7 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 			await render(`Created \`${full}:2:3\``);
 			await clickLink(`${full}:2:3`, false, true);
 			await waitActivation(() => browser.execute((full: string) => (window as any).app.workspace.getActiveFile()?.path === full, full));
+			await waitCursor(1, 2);
 			expect(await browser.execute(() => (window as any).app.workspace.activeLeaf.view.editor.getCursor())).toEqual({ line: 1, ch: 2 });
 		} finally {
 			if (created) await browser.execute(async () => {
@@ -364,7 +456,7 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 		await waitActivation(async () => (await externalCalls()).includes("https://github.com/"));
 	});
 
-	it("keeps ordinary TUI mouse input and takes only modifier-click link activation", async function () {
+	it("keeps ordinary TUI web clicks and takes modifier-click web activation", async function () {
 		await browser.execute(() => { (window as any).__terminalLinkInput = []; });
 		const before = (await externalCalls()).length;
 		await render("Side terminal: https://github.com", true);
@@ -473,11 +565,13 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 				const app = (window as any).app;
 				return app.workspace.getActiveFile() === app.vault.getFileByPath(`file:${file}`);
 			}, file));
+			await waitCursor(2, 4);
 			expect(await browser.execute(() => (window as any).app.workspace.activeLeaf.view.editor.getCursor())).toEqual({ line: 2, ch: 4 });
 			const tabs = Number(await browser.execute(() => (window as any).app.workspace.getLeavesOfType("markdown").length));
 			await render(`Read \`${text}\``, true);
 			await clickLink(text, true);
 			await waitActivation(() => browser.execute((tabs: number) => (window as any).app.workspace.getLeavesOfType("markdown").length > tabs, tabs));
+			await waitCursor(2, 4);
 			expect((await externalCalls()).length).toBe(before);
 			expect(await browser.execute(() => {
 				const app = (window as any).app;
@@ -501,6 +595,7 @@ describe("[issue #62] real xterm terminal links in an isolated vault", function 
 		await browser.execute(() => { (window as any).__terminalLinkInput = []; });
 		await clickLink(text, true, true);
 		await waitActivation(() => browser.execute((notePath: string) => (window as any).app.workspace.getActiveFile()?.path === notePath, notePath));
+		await waitCursor(2, 4);
 		const cursor = await browser.execute(() => (window as any).app.workspace.activeLeaf.view.editor.getCursor());
 		expect(cursor.line).toBe(2);
 		expect(cursor.ch).toBe(4);
