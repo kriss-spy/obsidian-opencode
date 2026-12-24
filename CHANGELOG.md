@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-25
+
+### Added
+
+- Embed the OpenCode v2.6+ Rune web UI and switch the active session between web and terminal views in place.
+- Choose the default surface, inspect the shared background service, and insert active-line references into the web composer.
+- Add a dedicated real Rune test suite, verified locally on Windows with OpenCode 2.6.7 and Obsidian 1.14.5.
+
+### Fixed
+
+- Trim leading whitespace from canvas font strings.
+- Include the terminal path, startup input, synchronized theme preview, truecolor, and Flatpak external-editor resize improvements prepared in the unpublished 2.4.2 candidate.
+
+### Known limitations
+
+- The web UI requires a Rune-capable shared service; a newer desktop installation can coexist with an older running service. An existing failed web tab requires Retry after correcting the service.
+- The original intermittent web-open report and scrolling-dependent #81 report remain unconfirmed. macOS remains experimental.
+
 ## [2.4.2] - Unpublished candidate
 
 ### Fixed
