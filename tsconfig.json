@@ -24,6 +24,7 @@
       "ES6"
     ]
   },
+  "exclude": ["node_modules", "test-results", ".obsidian-cache", "release-artifact"],
   "include": [
     "**/*.ts"
   ]

@@ -21,7 +21,7 @@ function isDragManagerDraggable(val: unknown): val is DragManagerDraggable {
     return typeof val === 'object' && val !== null;
 }
 
-export function handleTerminalDrop(context: DropContext): void {
+export function extractObsidianDragPaths(dragManager?: { draggable?: unknown }): string[] {
     const filesToProcess: string[] = [];
     const addPath = (file: DraggableFile | undefined, folder = false) => {
         if (!file?.path) return;
@@ -29,8 +29,7 @@ export function handleTerminalDrop(context: DropContext): void {
         filesToProcess.push(directory ? file.path.replace(/\/+$/, '') + '/' : file.path);
     };
 
-    const dragMgr = context.dragManager;
-    const draggable = dragMgr && isDragManagerDraggable(dragMgr.draggable) ? dragMgr.draggable : undefined;
+    const draggable = dragManager && isDragManagerDraggable(dragManager.draggable) ? dragManager.draggable : undefined;
 
     if (draggable?.type === 'file' || draggable?.type === 'folder') {
         addPath(draggable.file, draggable.type === 'folder');
@@ -40,14 +39,28 @@ export function handleTerminalDrop(context: DropContext): void {
                 addPath(file);
             }
         }
-    } else if (context.dataTransfer?.files && context.dataTransfer.files.length > 0) {
-        for (let i = 0; i < context.dataTransfer.files.length; i++) {
-            const file = context.dataTransfer.files[i] as unknown as { path?: string };
+    }
+    return filesToProcess;
+}
+
+export function extractDroppedFilePaths(
+    dragManager?: { draggable?: unknown },
+    dataTransfer?: DataTransfer | null
+): string[] {
+    const filesToProcess = extractObsidianDragPaths(dragManager);
+    if (filesToProcess.length === 0 && dataTransfer?.files && dataTransfer.files.length > 0) {
+        for (let i = 0; i < dataTransfer.files.length; i++) {
+            const file = dataTransfer.files[i] as unknown as { path?: string };
             if (file?.path) {
                 filesToProcess.push(file.path);
             }
         }
     }
+    return filesToProcess;
+}
+
+export function handleTerminalDrop(context: DropContext): void {
+    const filesToProcess = extractDroppedFilePaths(context.dragManager, context.dataTransfer);
 
     if (filesToProcess.length === 0) return;
 

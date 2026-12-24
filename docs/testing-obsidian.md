@@ -52,6 +52,21 @@ npm run test:obsidian:smoke
 
 On the first run, the service downloads a compatible Obsidian installer and app bundle. Later runs reuse that cache but still receive a fresh copy of the test vault.
 
+### Real Rune web UI
+
+`npm run test:obsidian:real-web` runs a separate real OpenCode v2.6+ suite, with no stubs or model prompts. Set `OPENCODE_REAL_EXECUTABLE` to a Rune-capable CLI; the CI installer's pinned 2.1.4 binary cannot run this suite. For example, on Windows with the desktop-bundled 2.6.7 CLI:
+
+```powershell
+$env:OPENCODE_REAL_EXECUTABLE = "$env:LOCALAPPDATA\Programs\@opencode-aidesktop\opencode-cli.exe"
+$env:OBSIDIAN_VERSION = '1.14.5'
+$env:OBSIDIAN_INSTALLER_VERSION = '1.14.5'
+npm run test:obsidian:real-web
+```
+
+The suite starts a foreground service with fresh config, data, cache, and state directories, and uses a copied test vault. It creates an empty session through the real API, verifies Rune's canvas and semantic composer after cold boot and a completed reload, repeats the public Open web UI command, switches the same session Web → Terminal → Web three times, and checks fresh sidebar Terminal → Web placement. Cleanup closes the plugin surfaces and terminates the owned foreground service (including its process tree on Windows). `test-results/obsidian/real-web-ui/` contains screenshots, redacted view snapshots, terminal buffer captures when applicable, and a timestamped result record. The dedicated configuration rejects pending/zero-test runs. This suite is separate from the normal stub-backed web smoke test and is not currently wired into CI.
+
+### Other native workflows
+
 On Windows, an additional suite exercises the installed OpenCode CLI, ConPTY rendering, and mouse interactions:
 
 ```bash

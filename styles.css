@@ -655,3 +655,50 @@
 	display: block;
 	margin-top: 2px;
 }
+
+.opencode-web-container {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	width: 100%;
+	padding: 0;
+	overflow: hidden;
+	background: var(--background-primary);
+}
+
+.opencode-web-container:focus {
+	outline: none;
+}
+
+.opencode-web-guest {
+	display: flex;
+	flex: 1 1 auto;
+	width: 100%;
+	height: 100%;
+	border: none;
+}
+
+.opencode-web-status {
+	max-width: 520px;
+	margin: auto;
+	padding: 24px;
+	text-align: left;
+}
+
+.opencode-web-status h3 {
+	margin-top: 0;
+	margin-bottom: 8px;
+}
+
+.opencode-web-status p {
+	margin-top: 0;
+	margin-bottom: 16px;
+	color: var(--text-muted);
+}
+
+.opencode-web-status-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}

@@ -5,7 +5,15 @@ import { ViewCoordinator } from './viewCoordinator';
 interface MockLeaf {
 	id: string;
 	type?: string;
-	view: { focusTerminal: ReturnType<typeof vi.fn>; containerEl: { contains: ReturnType<typeof vi.fn>; isConnected: boolean; clientWidth: number; clientHeight: number } };
+	state?: unknown;
+	root?: object;
+	getRoot: () => object | undefined;
+	view: {
+		focusTerminal: ReturnType<typeof vi.fn>;
+		focusWebView: ReturnType<typeof vi.fn>;
+		openSession: ReturnType<typeof vi.fn>;
+		containerEl: { contains: ReturnType<typeof vi.fn>; isConnected: boolean; clientWidth: number; clientHeight: number };
+	};
 	setViewState: ReturnType<typeof vi.fn>;
 	detach: ReturnType<typeof vi.fn>;
 }
@@ -17,6 +25,7 @@ interface MockWorkspace {
 	setActiveLeaf: ReturnType<typeof vi.fn>;
 	getLeavesOfType: ReturnType<typeof vi.fn>;
 	getRightLeaf: ReturnType<typeof vi.fn>;
+	getLeaf: ReturnType<typeof vi.fn>;
 	revealLeaf: ReturnType<typeof vi.fn>;
 	rightSplit: {
 		collapsed: boolean;
@@ -25,34 +34,45 @@ interface MockWorkspace {
 	_leaves: MockLeaf[];
 }
 
-const createMockLeaf = (id: string): MockLeaf => ({
+const createMockLeaf = (id: string, root?: object): MockLeaf => ({
 	id,
-	view: { focusTerminal: vi.fn(), containerEl: { contains: vi.fn().mockReturnValue(false), isConnected: true, clientWidth: 640, clientHeight: 480 } },
+	root,
+	getRoot() { return this.root; },
+	view: {
+		focusTerminal: vi.fn(),
+		focusWebView: vi.fn(),
+		openSession: vi.fn().mockResolvedValue(undefined),
+		containerEl: { contains: vi.fn().mockReturnValue(false), isConnected: true, clientWidth: 640, clientHeight: 480 },
+	},
 	setViewState: vi.fn().mockResolvedValue(undefined),
 	detach: vi.fn().mockResolvedValue(undefined),
 });
 
 const createMockWorkspace = (): MockWorkspace => {
 	const leaves: MockLeaf[] = [];
+	const rightSplit = {
+		collapsed: false,
+		toggle: vi.fn(),
+	};
+	const registerNewLeaf = (id: string, root?: object) => {
+		const leaf = createMockLeaf(id, root);
+		leaf.setViewState.mockImplementation((state: { type: string; state?: unknown }) => {
+			leaf.type = state.type;
+			leaf.state = state.state;
+			leaves.push(leaf);
+		});
+		return leaf;
+	};
 	return {
 		activeLeaf: null,
 		getActiveViewOfType() { return this.activeLeaf ? { leaf: this.activeLeaf } : null; },
 		containerEl: { ownerDocument: { activeElement: null } },
 		setActiveLeaf: vi.fn(),
 		getLeavesOfType: vi.fn((type: string): MockLeaf[] => leaves.filter(leaf => leaf.type === type)),
-		getRightLeaf: vi.fn(() => {
-			const leaf = createMockLeaf('right-leaf');
-			leaf.setViewState.mockImplementation((state: { type: string }) => {
-				leaf.type = state.type;
-				leaves.push(leaf);
-			});
-			return leaf;
-		}),
+		getRightLeaf: vi.fn(() => registerNewLeaf('right-leaf', rightSplit)),
+		getLeaf: vi.fn(() => registerNewLeaf('tab-leaf')),
 		revealLeaf: vi.fn(),
-		rightSplit: {
-			collapsed: false,
-			toggle: vi.fn(),
-		},
+		rightSplit,
 		_leaves: leaves,
 	};
 };
@@ -249,6 +269,82 @@ describe('ViewCoordinator', () => {
 		await opening;
 		expect(workspace.setActiveLeaf).not.toHaveBeenCalled();
 		expect(terminal.view.focusTerminal).not.toHaveBeenCalled();
+	});
+
+	it('opens fresh web UI in a main editor tab and reuses existing web UI leaf for session navigation', async () => {
+		const workspace = createMockWorkspace();
+		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
+			terminalViewType: 'opencode-terminal',
+			conversationViewType: 'opencode-conversations',
+			webViewType: 'opencode-web',
+		});
+
+		const created = await coordinator.activateWebView({ sessionId: 'ses_1', directory: '/vault' });
+		expect(workspace.getLeaf).toHaveBeenCalledWith('tab');
+		expect(created).toBeTruthy();
+		expect(workspace.revealLeaf).toHaveBeenCalledWith(created);
+		expect(coordinator.getLastFocusedSurface()).toBe('web');
+
+		workspace.getLeaf.mockClear();
+		await coordinator.activateWebView({ sessionId: 'ses_2', directory: '/vault' });
+		expect(workspace.getLeaf).not.toHaveBeenCalled();
+		expect((created as unknown as MockLeaf).view.openSession).toHaveBeenCalledWith('ses_2', '/vault');
+
+		await coordinator.closeWebView();
+		expect((created as unknown as MockLeaf).detach).toHaveBeenCalledOnce();
+	});
+
+	it('tracks most-recently-focused surface for preferred surface resolution', () => {
+		const workspace = createMockWorkspace();
+		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
+			terminalViewType: 'opencode-terminal',
+			conversationViewType: 'opencode-conversations',
+			webViewType: 'opencode-web',
+		});
+
+		expect(coordinator.getPreferredSurface('terminal')).toBe('terminal');
+		expect(coordinator.getPreferredSurface('web')).toBe('web');
+		expect(coordinator.getPreferredSurface('last-used')).toBe('terminal');
+
+		coordinator.noteSurfaceFocused('web');
+		expect(coordinator.getPreferredSurface('last-used')).toBe('web');
+		expect(coordinator.getPreferredSurface('terminal')).toBe('terminal');
+
+		coordinator.noteSurfaceFocused('terminal');
+		expect(coordinator.getPreferredSurface('last-used')).toBe('terminal');
+	});
+
+	it('toggles an existing right-sidebar web UI leaf without opening a terminal', async () => {
+		const workspace = createMockWorkspace();
+		const webLeaf = { ...createMockLeaf('sidebar-web', workspace.rightSplit), type: 'opencode-web' };
+		workspace._leaves.push(webLeaf);
+		workspace.rightSplit.collapsed = true;
+		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
+			terminalViewType: 'opencode-terminal',
+			conversationViewType: 'opencode-conversations',
+			webViewType: 'opencode-web',
+		});
+
+		const revealed = await coordinator.toggleTerminalSidebar('terminal');
+		expect(revealed).toBe(webLeaf);
+		expect(workspace.getRightLeaf).not.toHaveBeenCalled();
+		expect(workspace.revealLeaf).toHaveBeenCalledWith(webLeaf);
+		expect(webLeaf.view.focusWebView).toHaveBeenCalledOnce();
+	});
+
+	it('opens a new web UI leaf in the right sidebar when web is preferred and sidebar is empty', async () => {
+		const workspace = createMockWorkspace();
+		workspace.rightSplit.collapsed = true;
+		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
+			terminalViewType: 'opencode-terminal',
+			conversationViewType: 'opencode-conversations',
+			webViewType: 'opencode-web',
+		});
+
+		const created = await coordinator.toggleTerminalSidebar('web');
+		expect(workspace.getRightLeaf).toHaveBeenCalledWith(false);
+		expect((created as unknown as MockLeaf).type).toBe('opencode-web');
+		expect(workspace.revealLeaf).toHaveBeenCalledWith(created);
 	});
 
 });

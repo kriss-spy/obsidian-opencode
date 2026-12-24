@@ -4,6 +4,8 @@ Web addresses and existing Markdown note paths are clickable wherever xterm rend
 
 Note paths resolve relative to the active vault, regardless of the terminal's working directory. Relative paths, absolute paths inside the vault, `/` and `\` separators, spaces and Unicode are supported. Backticks, quotes, parentheses and Markdown link destinations can delimit a path. For unquoted space-containing paths, the provider chooses the first candidate that matches an existing indexed note, excluding preceding prose. It does not search by note basename or create missing files.
 
+Percent-encoded note destinations, such as `Notes/My%20note.md`, can resolve to `Notes/My note.md`. An existing literal filename containing `%20` takes priority. Otherwise, the provider decodes once and repeats vault-containment and indexed-file checks. Malformed escapes and decoded paths outside the vault do not open another note.
+
 ### Path examples
 
 - `Notes/Example.md` resolves from the active vault root, even if the terminal uses another working directory.
@@ -20,7 +22,9 @@ External Markdown links require Obsidian 1.14.2 or newer. Files with spaces are 
 
 Suffixes `:42` and `:42:8` mean one-based line and column. The editor opens in source mode for these locations and clamps a position beyond the end of a note. Obsidian's normal Cmd/Ctrl modifier behavior selects a new tab or split. Ordinary clicks open through the normal navigable editor leaf.
 
-When OpenCode enables terminal mouse reporting, ordinary clicks remain owned by its TUI. Hold Cmd/Ctrl while clicking a link to activate it. Dragging or an existing terminal selection never activates a link. Modifier activation on a hovered link consumes its mouse press/release before they reach OpenCode; non-link input keeps its normal behavior.
+When OpenCode enables terminal mouse reporting, ordinary clicks on recognized, existing vault notes open in Obsidian. The plugin consumes both press and release so OpenCode's browser-only opener cannot handle the same click. Ordinary web-link clicks and non-link input remain owned by the TUI. Hold Cmd/Ctrl to activate web or external-file links through the plugin. Dragging or an existing terminal selection never activates a link. Modifier activation also consumes its press and release.
+
+A vault reference that the provider does not recognize can still reach OpenCode's own handler. Capture its actual buffer layout before changing reconstruction rules. OpenCode can also emit its own underlined link labels. These character attributes are separate from the plugin's hover overlays.
 
 Vault paths must resolve lexically inside the active vault and refer to an indexed Markdown file. Activation additionally checks canonical filesystem paths, rejecting symlinks that escape the vault. Under WSL, Windows drive paths map to `/mnt/<drive>` only when the active vault uses that mount. `\\wsl.localhost\<distro>` and `\\wsl$\<distro>` aliases require the active `WSL_DISTRO_NAME` to match. Custom WSL automount locations are not inferred.
 
@@ -34,4 +38,11 @@ Plain HTTP(S) URLs can also span indented TUI rows, including bullets and code b
 
 xterm 5.5 does not expose OSC 8 cell URLs in its public API. The isolated `xtermOsc8.ts` adapter reads its cell URL id and link registry to verify the current target instead of trusting cached hover state. It fails closed when URL metadata exists but the registry is unavailable; this seam must be checked when upgrading xterm.
 
+Parenthesized HTTP(S) destinations can end on a wrapped row before ordinary prose. A numeric path ID can likewise close a destination before prose when the opening parenthesis is on an earlier row. The provider excludes closing punctuation and following prose from hover ranges and activation targets. The live FishSlop captures in `test/fixtures/` cover these cases and the encoded note destination.
+
 `src/modules/terminalLinks.test.ts` covers parsing, ranges, canonical containment, activation, mouse ownership and lifecycle cleanup. `test/specs/terminal-links.e2e.ts` exercises the actual xterm provider, pointer hit testing and Obsidian editor navigation in the fresh test vault, with only the external browser side effect stubbed. Run app tests serially with other Obsidian tests.
+
+OpenCode's right scrollbar is not part of a wrapped output path. Reconstruction
+removes its trailing glyph and padding before joining paragraph rows, including
+breaks within `.md`. The live MiniMax capture covers a result split as
+`minimax design.` followed by `md.` beside that scrollbar.

@@ -1,5 +1,7 @@
 import type { EnvironmentVariables } from "./utils/environment";
 
+export type DefaultViewSetting = "terminal" | "web" | "last-used";
+
 export interface OpencodePluginSettings {
 	opencodePath: string;
 	defaultWorkingDirectory: string;
@@ -8,6 +10,7 @@ export interface OpencodePluginSettings {
 	terminalFontFamily: string;
 	newSessionArgs: string;
 	shiftEnterNewline: boolean;
+	defaultView: DefaultViewSetting;
 }
 
 export const DEFAULT_SETTINGS: OpencodePluginSettings = {
@@ -18,4 +21,5 @@ export const DEFAULT_SETTINGS: OpencodePluginSettings = {
 	terminalFontFamily: "monospace",
 	newSessionArgs: "",
 	shiftEnterNewline: false,
+	defaultView: "terminal",
 };

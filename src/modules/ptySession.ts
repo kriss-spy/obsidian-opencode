@@ -1,3 +1,4 @@
+import { SynchronizedOutput } from "./synchronizedOutput";
 import { Terminal } from "@xterm/xterm";
 import { spawn, ChildProcess, execFileSync } from "child_process";
 import { Notice } from "obsidian";
@@ -25,21 +26,33 @@ export function stripWindowsConPtyProbeArtifact(output: string): string {
 // TIOCSWINSZ (the winsize itself propagates, the signal does not). The TUI
 // then keeps drawing at its startup size and overlaps itself on every
 // terminal resize. This host-side supervisor polls the PTY winsize and
-// forwards SIGWINCH explicitly. It also tears the app down when the plugin
+// forwards SIGWINCH explicitly, including to external editor descendants.
+// Those children may start their own sessions, so signaling only the app PID
+// or its process group does not reach them. It also tears the app down when the plugin
 // kills the proxy, since nothing else carries the signal across the portal
 // boundary. Must not contain single quotes (it is passed as one argv element
 // to `sh -c`).
 const FLATPAK_HOST_RESIZE_WRAPPER = `
 token=$1
 shift
-"$@" 0<&0 &
+# Dash redirects an asynchronous command stdin before applying 0<&0.
+# Save the PTY first, then close the duplicate in both parent and child.
+exec 3<&0
+"$@" 0<&3 3<&- &
 pid=$!
+exec 3<&-
 last=""
+forward_resize() {
+  kill -WINCH "$1" 2>/dev/null
+  for child in $(ps -o pid= --ppid "$1" 2>/dev/null); do
+    forward_resize "$child"
+  done
+}
 trap 'kill -TERM "$pid" 2>/dev/null; exit 0' TERM INT HUP
 while kill -0 "$pid" 2>/dev/null; do
   cur=$(stty size 2>/dev/null)
   if [ -n "$cur" ] && [ "$cur" != "$last" ]; then
-    kill -WINCH "$pid" 2>/dev/null
+    forward_resize "$pid"
     last="$cur"
   fi
   sleep 0.3
@@ -268,6 +281,7 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | nul
 export class PtySession {
 	ptyProcess: ChildProcess | null = null;
 	private backend: PtyBackend | null = null;
+	private output: SynchronizedOutput | null = null;
 	private windowsJobProcess: ChildProcess | null = null;
 	private windowsInterruptPending = false;
 	private windowsInterruptResetTimer: number | null = null;
@@ -294,13 +308,15 @@ export class PtySession {
 		}
 
 		const isFlatpak = process.platform !== "win32" && (fs.existsSync("/.flatpak-info") || process.env.FLATPAK_ID);
+		// xterm supports RGB. Desktop and Flatpak launches may lack this hint.
+		const environmentVariables = { COLORTERM: "truecolor", ...options.environmentVariables };
 		// Unique per-session token embedded in the host wrapper's command line;
 		// lets the proxy tear the host process down when the plugin kills the
 		// PTY (no signal path exists across the flatpak portal boundary).
 		const killToken = `opencode-pty-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 		if (isFlatpak) {
 			const hostEnvironment = {
-				...(options.environmentVariables ?? {}),
+				...environmentVariables,
 				TERM: "xterm-256color",
 				...(options.editorPort ? { OPENCODE_EDITOR_SSE_PORT: String(options.editorPort) } : {}),
 			};
@@ -311,7 +327,7 @@ export class PtySession {
 		}
 
 		// Augment PATH so the Python PTY proxy's execvp can find the binary
-		const env = createChildEnvironment(process.env, isFlatpak ? {} : options.environmentVariables ?? {});
+		const env = createChildEnvironment(process.env, isFlatpak ? {} : environmentVariables);
 		env.TERM = "xterm-256color";
 		if (options.editorPort) {
 			env.OPENCODE_EDITOR_SSE_PORT = String(options.editorPort);
@@ -403,6 +419,9 @@ export class PtySession {
 			});
 		}
 		this.ptyProcess = ptyProcess;
+		this.output?.dispose();
+		const synchronizedOutput = new SynchronizedOutput(data => terminal.write(data), terminal.element?.ownerDocument?.defaultView ?? window);
+		this.output = synchronizedOutput;
 
 		ptyProcess.stdout?.on("data", (chunk: Buffer) => {
 			const str = chunk.toString();
@@ -410,7 +429,7 @@ export class PtySession {
 				new Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15000);
 			}
 			const output = this.backend === PtyBackend.WindowsConPty ? stripWindowsConPtyProbeArtifact(str) : chunk;
-			if (output.length > 0) terminal.write(output);
+			if (output.length > 0) synchronizedOutput.push(typeof output === "string" ? Buffer.from(output) : output);
 			if (
 				this.backend === PtyBackend.WindowsConPty &&
 				this.windowsInterruptPending &&
@@ -441,6 +460,8 @@ export class PtySession {
 		});
 
 		ptyProcess.on("exit", (code, signal) => {
+			synchronizedOutput.flush();
+			synchronizedOutput.dispose();
 			if (this.ptyProcess === ptyProcess) {
 				const exitStatus = this.windowsGracefulExitRequested ? 0 : code ?? signal;
 				this.clearWindowsInterrupt();
@@ -457,6 +478,8 @@ export class PtySession {
 	}
 
 	async kill(): Promise<void> {
+		this.output?.dispose();
+		this.output = null;
 		this.clearWindowsInterrupt();
 		this.windowsGracefulExitRequested = false;
 		const windowsJobProcess = this.windowsJobProcess;

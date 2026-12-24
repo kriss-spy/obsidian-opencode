@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-25
+
+### Added
+
+- Embed the OpenCode v2.6+ Rune web UI and switch the active session between web and terminal views in place.
+- Choose the default surface, inspect the shared background service, and insert active-line references into the web composer.
+- Add a dedicated real Rune test suite, verified locally on Windows with OpenCode 2.6.7 and Obsidian 1.14.5.
+
+### Fixed
+
+- Trim leading whitespace from canvas font strings.
+- Include the terminal path, startup input, synchronized theme preview, truecolor, and Flatpak external-editor resize improvements prepared in the unpublished 2.4.2 candidate.
+
+### Known limitations
+
+- The web UI requires a Rune-capable shared service; a newer desktop installation can coexist with an older running service. An existing failed web tab requires Retry after correcting the service.
+- The original intermittent web-open report and scrolling-dependent #81 report remain unconfirmed. macOS remains experimental.
+
+## [2.4.2] - Unpublished candidate
+
+### Fixed
+
+- Candidate for #81: reconstruct percent-encoded vault-note destinations and wrapped URL endings, and exclude TUI scrollbar decoration from wrapped note paths. Ordinary clicks on recognized existing vault notes open in Obsidian. The original scrolling-dependent report remains unverified and open.
+- Deliver Flatpak terminal resize signals to external-editor descendants when maximizing or restoring the terminal (#93).
+- Hold early typing until the first completed TUI frame to prevent text appearing outside the prompt.
+- Keep theme navigation responsive and group completed synchronized output frames to prevent partial preview repainting.
+
+### Changed
+
+- Default terminal sessions to `COLORTERM=truecolor`, preserving explicit environment overrides.
+- Strengthen regression checks for pixel-dimension negotiation and matching mouse press/release coordinates (#83).
+
 ## [2.4.1] - 2026-11-07
 
 ### Added

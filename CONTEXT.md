@@ -1,13 +1,13 @@
 # Obsidian OpenCode
 
-An Obsidian plugin that makes the OpenCode CLI available inside a vault. It exists to support dependable, uninterrupted coding sessions without leaving Obsidian.
+An Obsidian plugin that embeds OpenCode (both the CLI terminal and the v2.6+ Rune desktop/web UI) inside a vault. It exists to support dependable, uninterrupted coding sessions and seamless same-session switching without leaving Obsidian.
 
 ## Language
 
 **OpenCode workspace integration**:
-A focused embedding of the OpenCode CLI in Obsidian, including the terminal, vault context, and session lifecycle. It is not a general AI workspace or a knowledge-management product.
+A focused embedding of OpenCode (CLI terminal and Rune desktop/web UI) in Obsidian, including same-session switching, vault context, and session lifecycle. It is not a general AI workspace or a knowledge-management product.
 _Avoid_: AI coding workspace, AI-to-vault knowledge workflow
 
 **Platform reliability**:
-Linux stability is preserved while Windows becomes a supported platform; macOS remains experimental, with existing defects fixed as capacity allows.
-_Avoid_: equal support across all desktop platforms
+Web UI targets equal desktop reliability across Linux, Windows, and macOS via the local OpenCode v2.6+ background service; CLI preserves Linux stability with Windows supported and macOS experimental, with existing CLI defects fixed as capacity allows.
+_Avoid_: equal CLI support across all desktop platforms

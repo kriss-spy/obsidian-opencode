@@ -4,7 +4,7 @@ export const config: WebdriverIO.Config = {
 	runner: "local",
 	framework: "mocha",
 	specs: ["./test/specs/**/*.e2e.ts"],
-	exclude: ["./test/specs/real-opencode.e2e.ts"],
+	exclude: ["./test/specs/real-opencode.e2e.ts", "./test/specs/real-web-ui.e2e.ts"],
 	maxInstances: 1,
 	capabilities: [{
 		browserName: "obsidian",
