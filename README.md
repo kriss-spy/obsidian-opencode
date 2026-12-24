@@ -4,6 +4,10 @@ A plugin that embeds the OpenCode CLI directly into Obsidian. Browse conversatio
 
 ## Demo
 
+Use the Rune web UI and terminal side by side:
+
+![OpenCode Rune web UI and terminal displaying the same conversation side by side in Obsidian](docs/assets/obsidian-opencode-rune-and-terminal.png)
+
 Work with vault notes and OpenCode side by side:
 
 ![A waterfall-model note open beside an OpenCode conversation in Obsidian](docs/assets/obsidian-opencode-side-by-side.png)
