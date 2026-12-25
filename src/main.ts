@@ -2,6 +2,7 @@ import { Plugin, FileSystemAdapter, Notice, Platform, addIcon, setIcon, TFile, W
 import * as path from "node:path";
 import { promises as fs } from "node:fs";
 import { OpencodePluginSettings, DEFAULT_SETTINGS } from "./settings";
+import { releaseMessage, ReleaseNotesModal } from "./releaseNotes";
 import { OpencodeSettingTab } from "./settingsTab";
 import { OpencodeTerminalView, OPENCODE_TERMINAL_VIEW_TYPE } from "./views/opencodeTerminalView";
 import { OpencodeConversationView, OPENCODE_CONVERSATION_VIEW_TYPE } from "./views/conversationView";
@@ -105,7 +106,7 @@ export default class OpencodePlugin extends Plugin {
 			notice: (message) => { new Notice(message); },
 		});
 
-		await this.loadSettings();
+		const freshInstall = await this.loadSettings();
 		if (this.app.vault.adapter instanceof FileSystemAdapter) {
 			this.vaultRoot = this.app.vault.adapter.getBasePath();
 		} else {
@@ -271,11 +272,26 @@ export default class OpencodePlugin extends Plugin {
 		this.addSettingTab(new OpencodeSettingTab(this.app, this));
 
 		this.registerEditorSuggest(new OpencodeEditorSuggest(this));
+
+		this.app.workspace.onLayoutReady(() => {
+			if (this.unloading || !this.settings.showReleaseNotes) return;
+			const version = this.manifest.version;
+			const message = releaseMessage(version, this.settings.previousRelease, freshInstall);
+			if (!message) return;
+			const modal = new ReleaseNotesModal(this.app, message, () => {
+				if (this.unloading) return;
+				this.settings.previousRelease = version;
+				void this.saveSettings().catch(() => new Notice("Could not save the release notes preference."));
+			});
+			this.register(() => modal.close());
+			modal.open();
+		});
 	}
 
 	async loadSettings() {
 		const data = (await this.loadData()) as Partial<OpencodePluginSettings> | null;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
+		return data == null;
 	}
 
 	async saveSettings() {

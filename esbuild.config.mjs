@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { parseReleases } from "./scripts/changelog.mjs";
 import esbuild from "esbuild";
 import process from "process";
 import { builtinModules } from "node:module";
@@ -17,6 +19,16 @@ const context = await esbuild.context({
 	},
 	entryPoints: ['src/main.ts'],
 	bundle: true,
+	plugins: [{
+		name: "release-notes",
+		setup(build) {
+			build.onLoad({ filter: /CHANGELOG\.md$/ }, async ({ path }) => ({
+				contents: JSON.stringify(parseReleases(await readFile(path, "utf8"))),
+				loader: "json",
+				watchFiles: [path],
+			}));
+		},
+	}],
 	external: [
 		'obsidian',
 		'electron',

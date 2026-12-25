@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Show a welcome message on first use and bundled release notes after updates. Turn off **Show release notes** in OpenCode settings to skip the popup.
+
 ## [2.5.0] - 2026-12-25
 
 ### Added

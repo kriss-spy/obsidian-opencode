@@ -10,6 +10,13 @@ Metadata requests use the read-only workflow token to avoid anonymous API limits
 The check rejects draft/prerelease metadata explicitly and downloads assets without credentials. Maintainer access to a private asset cannot satisfy it.
 `dev` receives the full compatibility suite without requiring its candidate version to be public.
 
+## In-app release notes
+
+The build bundles dated stable entries from `CHANGELOG.md` in file order. Put the newest entry first.
+Use a heading such as `## [2.5.0] - 2026-12-25`. Write user-facing Markdown below it.
+To omit a release from the popup, put `<!-- skip-popup -->` on its own line below the heading.
+Unreleased entries, unpublished candidates, and prereleases are excluded.
+
 ## Release sequence
 
 1. Prepare the version, notes, checklist, and candidate on `dev`.

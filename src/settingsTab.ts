@@ -89,11 +89,17 @@ export class OpencodeSettingTab extends PluginSettingTab {
 				desc: "When enabled, Shift + Enter inserts a newline. The default OpenCode shortcut is Alt + Enter.",
 				control: { type: "toggle", key: "shiftEnterNewline" },
 			},
+			{
+				name: "Show release notes",
+				desc: "Show what’s new after an update.",
+				control: { type: "toggle", key: "showReleaseNotes" },
+			},
 		];
 	}
 
 	getControlValue(key: string): unknown {
 		switch (key) {
+			case "showReleaseNotes": return this.plugin.settings.showReleaseNotes;
 			case "defaultView": return this.plugin.settings.defaultView;
 			case "opencodePath": return this.plugin.settings.opencodePath;
 			case "defaultWorkingDirectory": return this.plugin.settings.defaultWorkingDirectory;
@@ -108,6 +114,9 @@ export class OpencodeSettingTab extends PluginSettingTab {
 
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		switch (key) {
+			case "showReleaseNotes":
+				if (typeof value === "boolean") this.plugin.settings.showReleaseNotes = value;
+				break;
 			case "defaultView":
 				if (isDefaultViewSetting(value)) this.plugin.settings.defaultView = value;
 				break;
@@ -253,6 +262,12 @@ export class OpencodeSettingTab extends PluginSettingTab {
 						await this.plugin.saveSettings();
 					})
 			);
+
+		new Setting(containerEl)
+			.setName("Show release notes")
+			.setDesc("Show what’s new after an update.")
+			.addToggle(toggle => toggle.setValue(this.plugin.settings.showReleaseNotes)
+				.onChange(value => this.setControlValue("showReleaseNotes", value)));
 
 		const webStatusSetting = new Setting(containerEl)
 			.setName("Web UI service status")

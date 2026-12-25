@@ -10,6 +10,8 @@ export interface OpencodePluginSettings {
 	terminalFontFamily: string;
 	newSessionArgs: string;
 	shiftEnterNewline: boolean;
+	showReleaseNotes: boolean;
+	previousRelease: string | null;
 	defaultView: DefaultViewSetting;
 }
 
@@ -21,5 +23,7 @@ export const DEFAULT_SETTINGS: OpencodePluginSettings = {
 	terminalFontFamily: "monospace",
 	newSessionArgs: "",
 	shiftEnterNewline: false,
+	showReleaseNotes: true,
+	previousRelease: null,
 	defaultView: "terminal",
 };

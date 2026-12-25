@@ -20042,7 +20042,7 @@ __export(main_exports, {
   default: () => OpencodePlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian11 = require("obsidian");
+var import_obsidian12 = require("obsidian");
 var path14 = __toESM(require("node:path"));
 var import_node_fs5 = require("node:fs");
 
@@ -20055,11 +20055,66 @@ var DEFAULT_SETTINGS = {
   terminalFontFamily: "monospace",
   newSessionArgs: "",
   shiftEnterNewline: false,
+  showReleaseNotes: true,
+  previousRelease: null,
   defaultView: "terminal"
 };
 
+// src/releaseNotes.ts
+var import_obsidian = require("obsidian");
+
+// CHANGELOG.md
+var CHANGELOG_default = [{ version: "2.5.0", markdown: "### Added\n\n- Embed the OpenCode v2.6+ Rune web UI and switch the active session between web and terminal views in place.\n- Choose the default surface, inspect the shared background service, and insert active-line references into the web composer.\n- Add a dedicated real Rune test suite, verified locally on Windows with OpenCode 2.6.7 and Obsidian 1.14.5.\n\n### Fixed\n\n- Trim leading whitespace from canvas font strings.\n- Include the terminal path, startup input, synchronized theme preview, truecolor, and Flatpak external-editor resize improvements prepared in the unpublished 2.4.2 candidate.\n\n### Known limitations\n\n- The web UI requires a Rune-capable shared service; a newer desktop installation can coexist with an older running service. An existing failed web tab requires Retry after correcting the service.\n- The original intermittent web-open report and scrolling-dependent #81 report remain unconfirmed. macOS remains experimental." }, { version: "2.4.1", markdown: "### Added\n\n- Copy resumable OpenCode session links from the command palette or conversations panel (#69).\n- Open full external Markdown paths on Obsidian 1.14.2+, including spaces and line/column locations (#66).\n\n### Fixed\n\n- Prevent duplicate Chinese and Japanese text when switching Fcitx5 input methods with Super+Space (#86). Captured event replays pass; native patched-build confirmation remains pending.\n- Restore Windows terminal graphics negotiation and native picker clicks through packaged ConPTY (#83).\n\n### Changed\n\n- Require Windows 10 version 1903 or newer for packaged ConPTY.\n- Validate the exact packaged release across Linux, Windows and macOS before publication.\n- Document exact vault-relative paths, native absolute paths and session links. Partial-path lookup remains unsupported." }, { version: "2.3.2", markdown: "### Added\n\n- Maximize the terminal tab and restore its original pane without restarting the session.\n\n### Fixed\n\n- Restore complete wrapped note-path highlights beside the OpenCode session sidebar.\n- Reconstruct wrapped URLs in user input when the next URL follows on the same row, supporting session-sidebar layouts and ignoring stale hidden cells after a terminal resize (#68).\n- Fix Obsidian freezing when hovering the terminal after a resize on Windows (#70).\n- Recognize running and touched-note status when macOS resolves the vault through a filesystem alias.\n\n### Changed\n\n- Require Linux, Windows, and macOS Obsidian app and real OpenCode tests, plus native Windows hover regressions, before publishing a tagged release.\n\n### Security\n\n- Update development dependencies to resolve security advisories." }, { version: "2.3.1", markdown: "### Fixed\n\n- Use the terminal's window for deferred Shift+Enter and theme-preview timers, retaining cleanup when a terminal moves between windows.\n- Resolve community directory source warnings while preserving control-character rejection, terminal escape handling, legacy IME protection, link underlines, lazy Electron loading, and focus-on-open behavior.\n- Remove mocked-test lint debt and make the local public-rule review reproducible, including element-creation checks and reliable multiline diagnostics.\n\n### Security\n\n- Update transitive development dependencies to resolve all six currently open Dependabot alerts: source-map-js, Moment, three brace-expansion ranges, and serialize-javascript. No runtime dependency upgrade is required. ([#58](https://github.com/kriss-spy/obsidian-opencode/issues/58))" }, { version: "2.3.0", markdown: "### Added\n\n- **Folder drag and drop** \u2014 Paste folders from Obsidian's file explorer as plain vault-relative paths with a trailing slash, including mixed file/folder selections and names with spaces or Unicode. File drops retain their line mentions.\n- **Configurable Shift+Enter newlines** \u2014 Optionally insert a newline in the terminal with Shift+Enter, applying settings immediately and preserving IME input ordering.\n- **Active-line references** \u2014 Send the current note's line or selected line range to a running embedded OpenCode terminal. ([#46](https://github.com/kriss-spy/obsidian-opencode/issues/46))\n- **Clickable terminal links** \u2014 Open HTTP(S) URLs in the system browser and vault note paths in Obsidian, including line and column references. ([#62](https://github.com/kriss-spy/obsidian-opencode/issues/62))\n\n### Fixed\n\n- **Complete note paths with punctuation** \u2014 Prefer the existing full path over a shorter basename when names contain commas, semicolons or brackets, while preserving independent references in prose.\n- **Selection-clearing link clicks** \u2014 Clear an existing terminal selection without opening the link under the pointer, including OSC 8 hyperlinks.\n- **Wrapped table note paths** \u2014 Open existing vault paths split across a bordered table cell, including filenames with punctuation and repeated `.md` suffixes, and records whose neighboring text columns also wrap.\n- **Wrapped-link underline overflow** \u2014 Underline every wrapped fragment together on hover, keeping each underline and click target within its row's actual link text.\n- **Wrapped HTTP links** \u2014 Open the full URL from any row when OpenCode splits a long address across an indented paragraph, code block or bordered table cell, including tables beside the session sidebar and query strings broken at commas or plus signs.\n- **Wrapped note paths in session history** \u2014 Detect existing vault paths split across indented rows by OpenCode's paragraph renderer, including mixed word and mid-word breaks, split `.md` extensions, spaces and line/column references.\n- **Ctrl+Z terminal freeze** \u2014 Block effective direct OpenCode suspend shortcuts in the embedded terminal, preserving configured undo bindings and normal terminal input.\n- **Completed-task note warnings** \u2014 Use successful edit-tool metadata when OpenCode V2 returns an empty session diff, retaining the touched-note warning after completion without carrying it into a new turn. ([#21](https://github.com/kriss-spy/obsidian-opencode/issues/21))\n- **Terminal focus on open** \u2014 Focus terminal input when explicitly opening or revealing it. ([#57](https://github.com/kriss-spy/obsidian-opencode/issues/57))\n\n### Changed\n\n- **OpenCode ribbon icon** \u2014 Use the OpenCode logo for the terminal ribbon action. ([#63](https://github.com/kriss-spy/obsidian-opencode/issues/63))\n- **Folder-template documentation** \u2014 Document the `frontmatter-templater` integration." }, { version: "2.2.0", markdown: "### Added\n\n- **OpenCode activity status** \u2014 Show when an embedded session is working, waiting for input, idle, or has failed. ([#21](https://github.com/kriss-spy/obsidian-opencode/issues/21))\n\n### Fixed\n\n- **Theme preview rendering** \u2014 Keep the system theme anchored to Obsidian's current palette and batch rapid theme-picker navigation so stale previews do not replay after switching stops.\n- **Turn status reset** \u2014 Clear touched-session state between turns so completed activity does not leak into the next turn." }, { version: "2.1.0", markdown: "### Fixed\n\n- **Formal OpenCode V2 support** \u2014 Recognize the released V2 CLI, continue using its directory-scoped session API, and use the formal `session export` command for conversation previews and note exports. The V2 preview remains a fallback where its commands do not conflict. ([#36](https://github.com/kriss-spy/obsidian-opencode/issues/36))\n- **WSL2/X410 clipboard support** \u2014 Bridge OpenCode's OSC 52 copy-on-select output, pasted text and PNG images, and rendered SIXEL images through Windows PowerShell. In OpenCode V2 manual-copy mode, or when the legacy copy-on-select flag is enabled, `Ctrl+C` copies an active xterm selection and remains an interrupt without one. Clipboard access retries transient Windows contention, safely handles an empty clipboard, and uses private temporary image attachments with automatic cleanup. ([#52](https://github.com/kriss-spy/obsidian-opencode/issues/52))" }, { version: "1.5.3", markdown: "### Fixed\n\n- **Korean IME input ordering on Windows** \u2014 Let xterm own keyboard encoding and composition so committed Hangul reaches OpenCode before a following Space. Paste, drop, and synthesized mouse input now use the same ordered xterm input stream. ([#44](https://github.com/kriss-spy/obsidian-opencode/issues/44))\n- **Shortcuts while the terminal is focused** \u2014 Load OpenCode's effective keymap and give it priority on conflicts while allowing every non-conflicting Obsidian shortcut to work normally. The router follows OpenCode's config precedence and variable expansion, respects both applications' custom keybindings, leaves Ctrl+Z available to Obsidian on Windows unless OpenCode claims it, and suppresses Obsidian commands during IME composition. ([#45](https://github.com/kriss-spy/obsidian-opencode/issues/45))\n- **Plugin shortcuts shadowed by old command IDs** \u2014 Ignore hotkey entries for commands that are no longer registered, so stale assignments from older OpenCode plugin IDs cannot block the current command.\n- **Windows terminal mouse input** \u2014 Restore mouse-wheel scrolling, text selection, and reliable navigation in old and new OpenCode sessions. A dedicated scrollbar now supports direct track clicks and keeps its thumb under the pointer while dragging.\n\n### Added\n\n- **Close terminal shortcut** \u2014 Press Ctrl+Shift+W to close the OpenCode terminal, including while its input is focused." }, { version: "1.5.2", markdown: "### Fixed\n\n- **Flatpak override command granted the wrong DBus name** \u2014 The permission notice instructed `--talk-name=org.freedesktop.flatpak` (lowercase), but DBus names are case-sensitive and `flatpak-spawn --host` requires access to `org.freedesktop.Flatpak`. The override therefore had no effect and every host command failed with `org.freedesktop.DBus.Error.ServiceUnknown`. ([#25](https://github.com/kriss-spy/obsidian-opencode/issues/25))\n- **OpenCode TUI layout broke on resize under Flatpak** \u2014 Across the `flatpak-spawn --host` portal boundary the kernel never delivers `SIGWINCH` to the host-side process (no controlling terminal), so the TUI started at a 0x0 PTY and never learned about terminal resizes, drawing at stale geometry. The PTY proxy now applies the terminal's initial size at startup, and a host-side supervisor polls the PTY winsize and forwards `SIGWINCH` to the TUI explicitly. ([#25](https://github.com/kriss-spy/obsidian-opencode/issues/25))\n- **Orphaned OpenCode processes after terminal close on Flatpak** \u2014 Killing the PTY proxy closed the PTY master, but the hangup could not cross the portal boundary, leaving host-side OpenCode processes behind on plugin reload or terminal close. The proxy now forwards termination to the session's host supervisor via a per-session kill token, which tears the TUI down cleanly. ([#25](https://github.com/kriss-spy/obsidian-opencode/issues/25))" }, { version: "1.5.1", markdown: "### Fixed\n\n- **Windows npm launchers** \u2014 OpenCode paths installed through npm now work with Windows PowerShell (`.ps1`) and command (`.cmd`) shims for terminal and session operations, including stable and beta CLI variants.\n- **Terminal probe text after Ctrl+C** \u2014 Filters XTGETTCAP and Kitty graphics capability payloads exposed as visible text when ConPTY strips their unsupported control-sequence framing.\n- **Windows terminal hanging after Ctrl+C** \u2014 Completes shutdown after OpenCode restores terminal modes, reports a clean exit, and suppresses the internal Job Object diagnostic caused by terminating the PTY host." }, { version: "1.5.0", markdown: "### Added\n\n- **New session panel action** \u2014 Added a compact new-session button to the conversations panel so OpenCode can be started without an existing session. ([#32](https://github.com/kriss-spy/obsidian-opencode/issues/32))\n- **Per-vault environment variables** \u2014 Added settings for environment variables passed to OpenCode session, export, delete, and terminal processes while preserving the inherited environment. Values are passed literally, including empty values and shell metacharacters. ([#37](https://github.com/kriss-spy/obsidian-opencode/issues/37))\n- **Resizable conversation list** \u2014 Drag the divider in the conversations view to adjust the session-list width.\n\n### Fixed\n\n- **Caps Lock inserted as terminal input** \u2014 Modifier-only Caps Lock events no longer write `CapsLock` or derived control sequences to the terminal, while native lock-state behavior and ordinary input remain available. ([#33](https://github.com/kriss-spy/obsidian-opencode/issues/33))\n- **Corrupted text after restarting a session** \u2014 New and restored sessions now reset xterm state before launching, preventing stale alternate-screen cells and character-set modes from carrying into the replacement OpenCode process.\n- **Incorrect layout after restarting the terminal** \u2014 Restarting now refits xterm to the current sidebar and passes the fitted dimensions to the replacement OpenCode process.\n- **Conversation panel terminology and metadata** \u2014 Session rows no longer repeat the vault path, and assistant messages are labeled as agent messages." }, { version: "1.4.1", markdown: "### Fixed\n\n- **Orphaned OpenCode processes on Windows** \u2014 Terminal close, plugin unload, and normal Obsidian shutdown now await the complete PTY process tree, including launcher shims and descendants.\n- **Overlapping terminal restart and shutdown** \u2014 Serialized lifecycle operations so a late restart cannot create a replacement session while the terminal view is closing.\n\n### Changed\n\n- **Fail-safe Windows process ownership** \u2014 Windows PTY trees now run inside a Job Object configured to terminate all descendants when its owner closes.\n- **Windows shutdown coverage** \u2014 Added integration coverage that launches a real `zigpty` descendant process tree and verifies bounded cleanup." }, { version: "1.4.0", markdown: "### Added\n\n- **Windows terminal support** \u2014 Beta support on Windows 10 version 1809 and later through ConPTY. Spawns the OpenCode CLI inside an isolated Node.js helper with embedded x64 and ARM64 `zigpty` native binaries, so the terminal works without requiring a separately installed native build environment. Node.js must be available on `PATH`. ([#22](https://github.com/kriss-spy/obsidian-opencode/issues/22))\n- **Windows terminal rendering** \u2014 Uses the WebGL xterm.js addon with a DOM fallback, fixes box-drawing segmentation, and keeps normal text selection available when the terminal is not showing a picker.\n- **Mouse click forwarding on Windows** \u2014 Forwards mouse clicks into the OpenCode TUI for model/session pickers and prompt cursor positioning.\n- **Windows UI regression suite** \u2014 Added `npm run test:obsidian:windows-ui` for running real OpenCode CLI interactions inside Obsidian on Windows.\n- **Windows CI job** \u2014 GitHub Actions now runs the unit and isolated Obsidian tests on `windows-latest`.\n\n### Changed\n\n- **Beta platform labeling** \u2014 Windows support is now labeled as beta in the README." }, { version: "1.3.13", markdown: "### Fixed\n\n- **Terminal restart race** - Kept a replacement PTY active when the previous process exits after a restart. ([#27](https://github.com/kriss-spy/obsidian-opencode/issues/27))\n- **File mentions leaking to external OpenCode sessions** - Limited editor lock-file discovery to the embedded OpenCode terminal so file mentions are not routed to unrelated CLI sessions. ([#28](https://github.com/kriss-spy/obsidian-opencode/issues/28))\n- **macOS IME composition interrupted in the terminal** - Allowed composition events to reach xterm.js instead of treating them as regular key input. ([#26](https://github.com/kriss-spy/obsidian-opencode/issues/26))" }, { version: "1.3.12", markdown: '### Fixed\n\n- **Session list empty on Flatpak Obsidian** \u2014 `listSessions` captured `opencode session list --format json` directly off stdout, which flatpak-spawn can drop/truncate, yielding an empty string and a `JSON.parse("")` crash (sessions silently appeared empty, refresh showed an error). Now routes Flatpak output through a host-side temp file (matching the export path), falls back to stderr when stdout is empty but stderr carries JSON, and treats truly-empty output as "no sessions" instead of crashing, surfacing any stderr for diagnosis. ([#25](https://github.com/kriss-spy/obsidian-opencode/issues/25))' }, { version: "1.3.11", markdown: "### Fixed\n\n- **Flatpak Obsidian app ID typo** \u2014 Corrected the Flatpak override command shown in the permission error notice from `md.Obsidian.Obsidian` to `md.obsidian.Obsidian`. ([#25](https://github.com/kriss-spy/obsidian-opencode/issues/25))" }, { version: "1.3.10", markdown: '### Added\n\n- **PATH fallback for desktop-launched Electron** \u2014 Added PATH augmentation with common user-local binary directories (`~/.opencode/bin`, `~/.local/bin`, `~/bin`) so the Python PTY proxy can find the `opencode` CLI even when Obsidian is launched from the desktop/GNOME (where shell init files like `.bashrc`/`.zshrc` aren\'t read). Also resolves the executable absolute path when found. ([#24](https://github.com/kriss-spy/obsidian-opencode/issues/24))\n\n### Fixed\n\n- **Terminal not opening on Linux** \u2014 Fixed `FileNotFoundError` from `os.execvp` in the PTY proxy by ensuring the Python child process inherits an augmented `PATH` that includes common user-local binary directories. ([#24](https://github.com/kriss-spy/obsidian-opencode/issues/24))\n- **Shell injection in session export** \u2014 Validated `sessionId` format before shell interpolation in `exportSessionStreamed` to prevent shell injection via crafted session IDs.\n- **Unhandled promise rejections** \u2014 Added `void` prefix to all async command callbacks in `main.ts` (6 instances).\n- **Race condition in temp file cleanup** \u2014 Replaced direct `fs.unlinkSync` with guarded `safeUnlinkSync` in `exportSessionStreamed` to prevent crashes when `error` and `close` events fire in quick succession.\n- **Unhandled `ExportTooLargeError`** \u2014 Wrapped `exportSessionToNote` in a try-catch to prevent unhandled rejections when a session exceeds the export size limit.\n- **Stale editor server version** \u2014 Synced the `serverInfo.version` reported during WebSocket handshake from `"1.1.1"` to `"1.3.10"`.\n\n### Removed\n\n- **Dead code: `spawnTerminal`** from `opencode.ts` \u2014 Unused; PTY spawning is handled by `ptySession.ts`.\n- **Dead code: `consumeArgs`** from `sessionState.ts` \u2014 Replaced by direct field access in `opencodeTerminalView.ts`.\n- **Dead external: `node-pty`** from `esbuild.config.mjs` \u2014 Never imported; vestigial from an earlier approach.\n\n### Technical\n\n- 33 tests passing.\n- Production build verified in Electron Node.js context.' }, { version: "1.3.0", markdown: '### Added\n\n- **SessionState** module \u2014 Extracted session lifecycle state (args, cwd, pending prompt) from `OpencodePlugin` into `src/modules/sessionState.ts`. ([#5](https://github.com/kriss-spy/obsidian-opencode/issues/5))\n- **ViewCoordinator** module \u2014 Extracted view activation/sidebar toggle logic from `OpencodePlugin` into `src/modules/viewCoordinator.ts`. ([#6](https://github.com/kriss-spy/obsidian-opencode/issues/6))\n- **PtySession** module \u2014 Extracted PTY spawn/resize/kill logic from `OpencodeTerminalView` into `src/modules/ptySession.ts`. ([#7](https://github.com/kriss-spy/obsidian-opencode/issues/7))\n- **SessionExporter** module \u2014 Extracted session-to-note Markdown export logic from `OpencodeConversationView` into `src/modules/sessionExporter.ts`. ([#8](https://github.com/kriss-spy/obsidian-opencode/issues/8))\n- **TerminalKeyRouter** module \u2014 Extracted keyboard interception & drag-and-drop routing from `OpencodeTerminalView` into `src/modules/terminalKeyRouter.ts`. ([#9](https://github.com/kriss-spy/obsidian-opencode/issues/9))\n- Unit tests for all extracted modules (`sessionState.test.ts`, `viewCoordinator.test.ts`, `sessionExporter.test.ts`).\n- Streaming export for large sessions via temp file with `ExportTooLargeError` graceful degradation. ([#10](https://github.com/kriss-spy/obsidian-opencode/issues/10))\n\n### Changed\n\n- `OpencodePlugin` now delegates to `SessionState` and `ViewCoordinator` for session and view management.\n- `OpencodeTerminalView` now delegates to `PtySession` and `TerminalKeyRouter` for PTY and input handling.\n- `OpencodeConversationView` now delegates to `SessionExporter` for note export.\n- `exportSession` switched from `execFile` with 100MB buffer to `spawn` with shell redirection to a temp file, avoiding Bun stdout buffering race conditions.\n\n### Fixed\n\n- **Session preview loading for large sessions** \u2014 Fixed race condition in `opencode` Bun binary where large JSON exports were randomly truncated. Now exports to a temp file via shell redirection for reliable writes. ([#10](https://github.com/kriss-spy/obsidian-opencode/issues/10))\n- Removed spurious "Export stderr" console spam by redirecting `opencode export` stderr to `/dev/null`.\n\n### Technical\n\n- 33 tests passing (up from 16).\n- All 6 milestone issues resolved.\n- Production build verified in Electron Node.js context.' }, { version: "1.2.1", markdown: "### Fixed\n\n- Corrected plugin id from `opencode-beta` to `opencode` for community plugin registry compatibility." }, { version: "1.2.0", markdown: "### Added\n\n- **WebSocket Editor Server** \u2014 Auto-discovers vault as an OpenCode editor via lock file; JSON-RPC handshake with initialize / notifications/initialized; sends `at_mentioned` messages on file drop; lazy start/stop tied to terminal view lifecycle. ([#4](https://github.com/kriss-spy/obsidian-opencode/issues/4))\n- **Drag and Drop Improvements** \u2014 Single internal note drops via dragManager; external OS file drops via `dataTransfer.files` fallback; multi-file drops with staggered delivery; vault-relative path normalization; pure WebSocket protocol (no PTY keystroke injection). ([#1](https://github.com/kriss-spy/obsidian-opencode/issues/1), [#2](https://github.com/kriss-spy/obsidian-opencode/issues/2), [#3](https://github.com/kriss-spy/obsidian-opencode/issues/3))\n- `ws` dependency for WebSocket server.\n\n### Technical\n\n- 16 tests passing.\n- Production build verified in Electron Node.js context." }, { version: "1.1.1", markdown: "### Fixed\n\n- Fixed release assets for Obsidian plugin review." }, { version: "1.1.0", markdown: "### Added\n\n- Auto-focus terminal on open (not on every click).\n- Block all Obsidian shortcuts when terminal is focused, forwarding keys directly to PTY.\n- Re-focus terminal after Escape (opencode blur workaround).\n\n### Changed\n\n- Toggle sidebar now uses `rightSplit.toggle()` to preserve PTY session.\n\n### Removed\n\n- Removed `terminalTheme` setting (dead code).\n- Removed `autoRestoreSessions` setting (never implemented).\n- Removed empty `modals/` directory.\n\n### Fixed\n\n- Fixed xterm WebGL addon dispose error." }, { version: "1.0.1", markdown: "### Fixed\n\n- Replaced deprecated `builtin-modules` with Node.js `module.builtinModules`.\n- Removed `!important` declarations from CSS.\n- Merged duplicate CSS selectors." }, { version: "1.0.0", markdown: "### Added\n\n- Initial release of the OpenCode plugin for Obsidian.\n- Embedded terminal using xterm.js with WebGL renderer.\n- Python PTY proxy for native PTY support inside Electron.\n- Session manager with history browser, conversation preview, one-click restore, and Markdown export.\n- Settings for `opencode` binary path, default CLI arguments, and terminal styling." }];
+
+// src/releaseNotes.ts
+var welcome = `Open the command palette and run **OpenCode: New session** to start a conversation in your vault.
+
+If Obsidian can\u2019t find the OpenCode CLI, enter its executable path in **Settings \u2192 OpenCode**.`;
+var versions = new Intl.Collator("en", { numeric: true });
+function releaseMessage(current, previous, freshInstall) {
+  if (previous && versions.compare(current, previous) <= 0) return null;
+  if (freshInstall) return { title: "Welcome to OpenCode", markdown: welcome };
+  const notes = CHANGELOG_default.filter(
+    ({ version: version2 }) => previous ? versions.compare(version2, current) <= 0 && versions.compare(version2, previous) > 0 : version2 === current
+  );
+  if (!notes.length) return null;
+  return {
+    title: `What\u2019s new in OpenCode ${current}`,
+    markdown: notes.map(
+      ({ version: version2, markdown }) => notes.length > 1 || version2 !== current ? `## ${version2}
+
+${markdown}` : markdown
+    ).join("\n\n")
+  };
+}
+var ReleaseNotesModal = class extends import_obsidian.Modal {
+  constructor(app, message, dismiss) {
+    super(app);
+    this.message = message;
+    this.dismiss = dismiss;
+    this.renderer = new import_obsidian.Component();
+  }
+  onOpen() {
+    this.modalEl.addClass("opencode-release-notes");
+    this.titleEl.setText(this.message.title);
+    this.renderer.load();
+    const body = this.contentEl.createDiv({ cls: "markdown-rendered" });
+    void import_obsidian.MarkdownRenderer.render(this.app, this.message.markdown, body, "", this.renderer);
+    new import_obsidian.Setting(this.contentEl).addButton((button) => button.setButtonText("Got it").setCta().onClick(() => this.close())).nameEl.createEl("a", {
+      text: "View full changelog",
+      href: "https://github.com/kriss-spy/obsidian-opencode/releases",
+      cls: "external-link"
+    });
+  }
+  onClose() {
+    this.renderer.unload();
+    this.contentEl.empty();
+    this.dismiss();
+  }
+};
+
 // src/settingsTab.ts
-var import_obsidian2 = require("obsidian");
+var import_obsidian3 = require("obsidian");
 
 // src/utils/environment.ts
 var os = __toESM(require("os"));
@@ -20186,8 +20241,8 @@ function findExecutableOnPath(executable, options = {}) {
 }
 function versionDirectories(versionsDirectory, pathApi2) {
   try {
-    const versions = fs.readdirSync(versionsDirectory, { withFileTypes: true, encoding: "utf8" });
-    return versions.filter((entry) => entry.isDirectory()).sort((left, right) => right.name.localeCompare(left.name, void 0, { numeric: true })).map((entry) => pathApi2.join(versionsDirectory, entry.name));
+    const versions2 = fs.readdirSync(versionsDirectory, { withFileTypes: true, encoding: "utf8" });
+    return versions2.filter((entry) => entry.isDirectory()).sort((left, right) => right.name.localeCompare(left.name, void 0, { numeric: true })).map((entry) => pathApi2.join(versionsDirectory, entry.name));
   } catch (e) {
     return [];
   }
@@ -20637,7 +20692,7 @@ async function createServiceSessionAndPrompt(service, options, request2 = loopba
 }
 
 // src/utils/opencode.ts
-var import_obsidian = require("obsidian");
+var import_obsidian2 = require("obsidian");
 var import_child_process = require("child_process");
 var fs3 = __toESM(require("fs"));
 var os4 = __toESM(require("os"));
@@ -21086,7 +21141,7 @@ ${result.stderr}`;
         throw error;
       }
       console.error("Failed to export session:", error);
-      new import_obsidian.Notice(`Failed to export session ${sessionId}`);
+      new import_obsidian2.Notice(`Failed to export session ${sessionId}`);
       return null;
     }
   }
@@ -21198,7 +21253,7 @@ var DEFAULT_VIEW_OPTIONS = {
 function isDefaultViewSetting(value) {
   return value === "terminal" || value === "web" || value === "last-used";
 }
-var OpencodeSettingTab = class extends import_obsidian2.PluginSettingTab {
+var OpencodeSettingTab = class extends import_obsidian3.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -21256,11 +21311,18 @@ var OpencodeSettingTab = class extends import_obsidian2.PluginSettingTab {
         name: "Shift + Enter for newline",
         desc: "When enabled, Shift + Enter inserts a newline. The default OpenCode shortcut is Alt + Enter.",
         control: { type: "toggle", key: "shiftEnterNewline" }
+      },
+      {
+        name: "Show release notes",
+        desc: "Show what\u2019s new after an update.",
+        control: { type: "toggle", key: "showReleaseNotes" }
       }
     ];
   }
   getControlValue(key) {
     switch (key) {
+      case "showReleaseNotes":
+        return this.plugin.settings.showReleaseNotes;
       case "defaultView":
         return this.plugin.settings.defaultView;
       case "opencodePath":
@@ -21283,6 +21345,9 @@ var OpencodeSettingTab = class extends import_obsidian2.PluginSettingTab {
   }
   async setControlValue(key, value) {
     switch (key) {
+      case "showReleaseNotes":
+        if (typeof value === "boolean") this.plugin.settings.showReleaseNotes = value;
+        break;
       case "defaultView":
         if (isDefaultViewSetting(value)) this.plugin.settings.defaultView = value;
         break;
@@ -21315,26 +21380,26 @@ var OpencodeSettingTab = class extends import_obsidian2.PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
-    new import_obsidian2.Setting(containerEl).setName("Default view").setDesc("Choose whether opencode opens in the integrated terminal, the embedded rune web UI (opencode v2.6+), or the last used surface.").addDropdown(
+    new import_obsidian3.Setting(containerEl).setName("Default view").setDesc("Choose whether opencode opens in the integrated terminal, the embedded rune web UI (opencode v2.6+), or the last used surface.").addDropdown(
       (dropdown) => dropdown.addOptions(DEFAULT_VIEW_OPTIONS).setValue(this.plugin.settings.defaultView).onChange(async (value) => {
         if (!isDefaultViewSetting(value)) return;
         this.plugin.settings.defaultView = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian2.Setting(containerEl).setName("Opencode path").setDesc("Leave empty to auto-detect opencode, or enter an executable name, ~/ path, or full path.").addText(
+    new import_obsidian3.Setting(containerEl).setName("Opencode path").setDesc("Leave empty to auto-detect opencode, or enter an executable name, ~/ path, or full path.").addText(
       (text) => text.setPlaceholder("Opencode").setValue(this.plugin.settings.opencodePath).onChange(async (value) => {
         this.plugin.settings.opencodePath = value.trim();
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian2.Setting(containerEl).setName("Default working directory").setDesc("Default directory to start opencode in. Leave empty to use the vault root.").addText(
+    new import_obsidian3.Setting(containerEl).setName("Default working directory").setDesc("Default directory to start opencode in. Leave empty to use the vault root.").addText(
       (text) => text.setPlaceholder("/path/to/project").setValue(this.plugin.settings.defaultWorkingDirectory).onChange(async (value) => {
         this.plugin.settings.defaultWorkingDirectory = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian2.Setting(containerEl).setName("Environment variables").setDesc(`One environment variable per line in ${environmentVariableFormat} format. Values are literal; empty values are allowed.`).addTextArea((text) => {
+    new import_obsidian3.Setting(containerEl).setName("Environment variables").setDesc(`One environment variable per line in ${environmentVariableFormat} format. Values are literal; empty values are allowed.`).addTextArea((text) => {
       text.setPlaceholder(environmentVariableExample).setValue(serializeEnvironmentVariables(this.plugin.settings.environmentVariables)).onChange(async (value) => {
         try {
           const variables = parseEnvironmentVariables(value);
@@ -21348,31 +21413,32 @@ var OpencodeSettingTab = class extends import_obsidian2.PluginSettingTab {
       });
       text.inputEl.rows = 5;
     });
-    new import_obsidian2.Setting(containerEl).setName("Terminal font size").setDesc("Font size for the integrated terminal.").addSlider(
+    new import_obsidian3.Setting(containerEl).setName("Terminal font size").setDesc("Font size for the integrated terminal.").addSlider(
       (slider) => slider.setLimits(8, 32, 1).setValue(this.plugin.settings.terminalFontSize).onChange(async (value) => {
         this.plugin.settings.terminalFontSize = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian2.Setting(containerEl).setName("Terminal font family").setDesc("Font family for the integrated terminal.").addText(
+    new import_obsidian3.Setting(containerEl).setName("Terminal font family").setDesc("Font family for the integrated terminal.").addText(
       (text) => text.setPlaceholder("Monospace").setValue(this.plugin.settings.terminalFontFamily).onChange(async (value) => {
         this.plugin.settings.terminalFontFamily = value || "monospace";
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian2.Setting(containerEl).setName("New session arguments").setDesc("Additional arguments to pass when starting a new opencode session (e.g. --model provider/model).").addText(
+    new import_obsidian3.Setting(containerEl).setName("New session arguments").setDesc("Additional arguments to pass when starting a new opencode session (e.g. --model provider/model).").addText(
       (text) => text.setPlaceholder("--model opencode-go/kimi-k2.6").setValue(this.plugin.settings.newSessionArgs).onChange(async (value) => {
         this.plugin.settings.newSessionArgs = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian2.Setting(containerEl).setName("Shift + Enter for newline").setDesc("When enabled, Shift + Enter inserts a newline. The default OpenCode shortcut is Alt + Enter.").addToggle(
+    new import_obsidian3.Setting(containerEl).setName("Shift + Enter for newline").setDesc("When enabled, Shift + Enter inserts a newline. The default OpenCode shortcut is Alt + Enter.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.shiftEnterNewline).onChange(async (value) => {
         this.plugin.settings.shiftEnterNewline = value;
         await this.plugin.saveSettings();
       })
     );
-    const webStatusSetting = new import_obsidian2.Setting(containerEl).setName("Web UI service status").setDesc("Checking local opencode v2.6+ background service...");
+    new import_obsidian3.Setting(containerEl).setName("Show release notes").setDesc("Show what\u2019s new after an update.").addToggle((toggle) => toggle.setValue(this.plugin.settings.showReleaseNotes).onChange((value) => this.setControlValue("showReleaseNotes", value)));
+    const webStatusSetting = new import_obsidian3.Setting(containerEl).setName("Web UI service status").setDesc("Checking local opencode v2.6+ background service...");
     const refreshWebStatus = async () => {
       var _a, _b;
       webStatusSetting.setDesc("Checking local opencode v2.6+ background service...");
@@ -21412,10 +21478,10 @@ var OpencodeSettingTab = class extends import_obsidian2.PluginSettingTab {
             configuredEnvironment: this.plugin.settings.environmentVariables
           });
           if (started.status === "ready") {
-            new import_obsidian2.Notice(`OpenCode service running on ${started.service.url}`);
+            new import_obsidian3.Notice(`OpenCode service running on ${started.service.url}`);
             await this.plugin.reconnectWebViews();
           } else {
-            new import_obsidian2.Notice(started.reason);
+            new import_obsidian3.Notice(started.reason);
           }
         } finally {
           button.setDisabled(false);
@@ -21434,7 +21500,7 @@ var OpencodeSettingTab = class extends import_obsidian2.PluginSettingTab {
 
 // src/views/opencodeTerminalView.ts
 var import_node_module = require("node:module");
-var import_obsidian4 = require("obsidian");
+var import_obsidian5 = require("obsidian");
 var import_xterm = __toESM(require_xterm());
 var import_addon_fit = __toESM(require_addon_fit());
 
@@ -22688,7 +22754,7 @@ function normalizeVaultPath(filePath, vaultRoot) {
 }
 
 // src/modules/terminalKeyRouter.ts
-var import_obsidian3 = require("obsidian");
+var import_obsidian4 = require("obsidian");
 
 // src/modules/openCodeKeymap.ts
 var fs6 = __toESM(require("node:fs"));
@@ -23368,7 +23434,7 @@ var TerminalKeyRouter = class {
   registerShortcutScope(context) {
     var _a, _b, _c, _d, _e, _f, _g, _h;
     const { app, container } = context;
-    const scope = new import_obsidian3.Scope();
+    const scope = new import_obsidian4.Scope();
     const appInternals = app;
     const hotkeyManager = appInternals.hotkeyManager;
     const registeredCommandIds = ((_a = appInternals.commands) == null ? void 0 : _a.listCommands) ? new Set(appInternals.commands.listCommands().map(({ id }) => id)) : void 0;
@@ -23723,7 +23789,7 @@ function terminalColorQueryResponse(osc, color) {
 // src/views/opencodeTerminalView.ts
 var OPENCODE_TERMINAL_VIEW_TYPE = "opencode-terminal";
 var SHIFT_ENTER_NEWLINE_SEQUENCE = "\x1B[13;2u";
-var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.ItemView {
+var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian5.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -23908,12 +23974,12 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
     const terminalLinks = new TerminalLinks(terminal, {
       vaultRoot: this.plugin.vaultRoot,
       wslDistro: terminalEnvironment.WSL_DISTRO_NAME,
-      allowExternalNotes: (0, import_obsidian4.requireApiVersion)("1.14.2"),
+      allowExternalNotes: (0, import_obsidian5.requireApiVersion)("1.14.2"),
       hasNote: (path15) => {
         var _a2;
         return Boolean(((_a2 = this.app.vault.getFileByPath(path15)) == null ? void 0 : _a2.extension.toLowerCase()) === "md");
       },
-      isModEvent: (event) => Boolean(import_obsidian4.Keymap.isModEvent(event)),
+      isModEvent: (event) => Boolean(import_obsidian5.Keymap.isModEvent(event)),
       openExternal: (url) => {
         const electron = (0, import_node_module.createRequire)(__filename)("electron");
         return electron.shell.openExternal(url);
@@ -23925,9 +23991,9 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
           if (target.external) throw new Error("External Markdown file is unavailable");
           return;
         }
-        const leaf = this.app.workspace.getLeaf(import_obsidian4.Keymap.isModEvent(event));
+        const leaf = this.app.workspace.getLeaf(import_obsidian5.Keymap.isModEvent(event));
         await leaf.openFile(file, { active: true, state: target.line ? { mode: "source" } : void 0 });
-        if (target.line && leaf.view instanceof import_obsidian4.MarkdownView) {
+        if (target.line && leaf.view instanceof import_obsidian5.MarkdownView) {
           const editor = leaf.view.editor;
           const line = Math.min(target.line - 1, editor.lineCount() - 1);
           const ch = Math.min(((_a2 = target.column) != null ? _a2 : 1) - 1, editor.getLine(line).length);
@@ -23937,7 +24003,7 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
       },
       onError: (error) => {
         console.warn("Could not open terminal link", error);
-        new import_obsidian4.Notice("Could not open terminal link");
+        new import_obsidian5.Notice("Could not open terminal link");
       }
     });
     terminalLinks.attach(termContainer);
@@ -24262,10 +24328,10 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
         event.stopImmediatePropagation();
         const encoded = canvas.toDataURL("image/png").split(",", 2)[1];
         void windowsClipboard.writeImagePng(Buffer.from(encoded, "base64")).then(() => {
-          new import_obsidian4.Notice("Copied terminal image to the Windows clipboard.");
+          new import_obsidian5.Notice("Copied terminal image to the Windows clipboard.");
         }, (error) => {
           const detail = error instanceof Error ? error.message : String(error);
-          new import_obsidian4.Notice(`Windows clipboard: ${detail}`);
+          new import_obsidian5.Notice(`Windows clipboard: ${detail}`);
         });
       };
       termContainer.addEventListener("contextmenu", copyRenderedImage, true);
@@ -24300,10 +24366,10 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian4.
       onShiftEnterNewline: () => this.sendShiftEnterNewline(terminal),
       reservedTerminalHotkeys: loadOpenCodeHotkeys(terminalCwd, terminalEnvironment),
       suspendTerminalHotkeys: loadOpenCodeSuspendHotkeys(terminalCwd, terminalEnvironment),
-      onSuspendBlocked: () => new import_obsidian4.Notice("Cannot suspend the terminal inside Obsidian. Close or restart it instead."),
+      onSuspendBlocked: () => new import_obsidian5.Notice("Cannot suspend the terminal inside Obsidian. Close or restart it instead."),
       clipboard: windowsClipboard != null ? windowsClipboard : void 0,
       copySelectionOnCtrlC: () => this.copySelectionOnCtrlC,
-      onClipboardError: (message) => new import_obsidian4.Notice(message),
+      onClipboardError: (message) => new import_obsidian5.Notice(message),
       onClipboardImagePaste: (png) => {
         if (!this.clipboardTempDirectory) {
           this.clipboardTempDirectory = (0, import_node_fs3.mkdtempSync)((0, import_node_path3.join)((0, import_node_os3.tmpdir)(), "obsidian-opencode-clipboard-"));
@@ -24481,11 +24547,11 @@ ${message}\r
 };
 
 // src/views/conversationView.ts
-var import_obsidian6 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 
 // src/modules/sessionExporter.ts
-var import_obsidian5 = require("obsidian");
-var moment = import_obsidian5.moment;
+var import_obsidian6 = require("obsidian");
+var moment = import_obsidian6.moment;
 var SessionExporter = class {
   constructor(app) {
     this.app = app;
@@ -24500,16 +24566,16 @@ var SessionExporter = class {
     let content = this.buildMarkdown(session, data);
     try {
       const existing = this.app.vault.getAbstractFileByPath(fileName);
-      if (existing instanceof import_obsidian5.TFile) {
+      if (existing instanceof import_obsidian6.TFile) {
         await this.app.vault.modify(existing, content);
-        new import_obsidian5.Notice(`Updated ${fileName}`);
+        new import_obsidian6.Notice(`Updated ${fileName}`);
       } else {
         const file = await this.app.vault.create(fileName, content);
-        new import_obsidian5.Notice(`Created ${file.name}`);
+        new import_obsidian6.Notice(`Created ${file.name}`);
       }
     } catch (e) {
       console.error(e);
-      new import_obsidian5.Notice("Failed to create note");
+      new import_obsidian6.Notice("Failed to create note");
     }
   }
   buildMarkdown(session, data) {
@@ -24581,9 +24647,9 @@ function sessionListErrorMessage(error) {
 }
 
 // src/views/conversationView.ts
-var moment2 = import_obsidian6.moment;
+var moment2 = import_obsidian7.moment;
 var OPENCODE_CONVERSATION_VIEW_TYPE = "opencode-conversations";
-var OpencodeConversationView = class extends import_obsidian6.ItemView {
+var OpencodeConversationView = class extends import_obsidian7.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -24615,7 +24681,7 @@ var OpencodeConversationView = class extends import_obsidian6.ItemView {
     header.createEl("h3", { text: "Opencode sessions" });
     const headerActions = header.createDiv({ cls: "opencode-conversation-header-actions" });
     const newSessionBtn = headerActions.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "New session" } });
-    (0, import_obsidian6.setIcon)(newSessionBtn, "plus");
+    (0, import_obsidian7.setIcon)(newSessionBtn, "plus");
     newSessionBtn.addEventListener("click", () => {
       void this.plugin.newSession();
     });
@@ -24778,7 +24844,7 @@ var OpencodeConversationView = class extends import_obsidian6.ItemView {
         var _a2;
         const ok = await this.createClient().deleteSession(session.id);
         if (ok) {
-          new import_obsidian6.Notice("Session deleted");
+          new import_obsidian7.Notice("Session deleted");
           void this.loadSessions();
           (_a2 = this.detailContainer) == null ? void 0 : _a2.empty();
         }
@@ -24833,22 +24899,22 @@ var OpencodeConversationView = class extends import_obsidian6.ItemView {
     try {
       const data = await this.createClient().exportSession(session.id, this.cliGeneration);
       if (!data) {
-        new import_obsidian6.Notice("Failed to export session");
+        new import_obsidian7.Notice("Failed to export session");
         return;
       }
       await this.exporter.exportToNote(session, data);
     } catch (error) {
       if (error instanceof ExportTooLargeError) {
-        new import_obsidian6.Notice("Session too large to export to note.");
+        new import_obsidian7.Notice("Session too large to export to note.");
       } else {
-        new import_obsidian6.Notice("Failed to export session.");
+        new import_obsidian7.Notice("Failed to export session.");
       }
     }
   }
   async onClose() {
   }
 };
-var ConfirmDeleteModal = class extends import_obsidian6.Modal {
+var ConfirmDeleteModal = class extends import_obsidian7.Modal {
   constructor(app, title, onConfirm) {
     super(app);
     this.title = title;
@@ -24877,7 +24943,7 @@ var ConfirmDeleteModal = class extends import_obsidian6.Modal {
 // src/views/opencodeWebView.ts
 var fs7 = __toESM(require("node:fs"));
 var path10 = __toESM(require("node:path"));
-var import_obsidian7 = require("obsidian");
+var import_obsidian8 = require("obsidian");
 
 // src/icons.ts
 var OPENCODE_ICON_ID = "opencode-logo";
@@ -25263,7 +25329,7 @@ var StockRuneAdapter = class {
 // src/views/opencodeWebView.ts
 var OPENCODE_WEB_VIEW_TYPE = "opencode-web";
 var ERR_ABORTED = -3;
-var OpencodeWebView = class _OpencodeWebView extends import_obsidian7.ItemView {
+var OpencodeWebView = class _OpencodeWebView extends import_obsidian8.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -25472,9 +25538,9 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian7.ItemView {
         if (inserted) return;
         try {
           await navigator.clipboard.writeText(formatted);
-          new import_obsidian7.Notice("Copied dropped path reference to clipboard. Paste it into the web UI composer, or switch to terminal for direct attachments.");
+          new import_obsidian8.Notice("Copied dropped path reference to clipboard. Paste it into the web UI composer, or switch to terminal for direct attachments.");
         } catch (e) {
-          new import_obsidian7.Notice("Could not insert dropped path into the web UI composer. Open a session first or copy the path manually.");
+          new import_obsidian8.Notice("Could not insert dropped path into the web UI composer. Open a session first or copy the path manually.");
         }
       })();
     };
@@ -25801,8 +25867,8 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian7.ItemView {
 };
 
 // src/opencodeEditorSuggest.ts
-var import_obsidian8 = require("obsidian");
-var OpencodeEditorSuggest = class extends import_obsidian8.EditorSuggest {
+var import_obsidian9 = require("obsidian");
+var OpencodeEditorSuggest = class extends import_obsidian9.EditorSuggest {
   constructor(plugin) {
     super(plugin.app);
     this.plugin = plugin;
@@ -25876,7 +25942,7 @@ var SessionState = class {
 };
 
 // src/modules/viewCoordinator.ts
-var import_obsidian9 = require("obsidian");
+var import_obsidian10 = require("obsidian");
 var ViewCoordinator = class {
   constructor(workspace, config) {
     this.workspace = workspace;
@@ -26031,14 +26097,14 @@ var ViewCoordinator = class {
   }
   async revealTerminal(leaf) {
     var _a, _b, _c;
-    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _a.leaf;
+    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian10.View)) == null ? void 0 : _a.leaf;
     const document2 = this.workspace.containerEl.ownerDocument;
     const activeElement = document2.activeElement;
     await this.workspace.revealLeaf(leaf);
     if (!this.workspace.getLeavesOfType(this.config.terminalViewType).includes(leaf)) return;
     const container = leaf.view.containerEl;
     if (!container.isConnected || container.clientWidth === 0 || container.clientHeight === 0) return;
-    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _b.leaf;
+    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian10.View)) == null ? void 0 : _b.leaf;
     if (currentLeaf !== activeLeaf && currentLeaf !== leaf) return;
     if (document2.activeElement !== activeElement && !container.contains(document2.activeElement)) return;
     this.workspace.setActiveLeaf(leaf, { focus: true });
@@ -26049,14 +26115,14 @@ var ViewCoordinator = class {
     var _a, _b, _c;
     const webViewType = this.config.webViewType;
     if (!webViewType) return;
-    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _a.leaf;
+    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian10.View)) == null ? void 0 : _a.leaf;
     const document2 = this.workspace.containerEl.ownerDocument;
     const activeElement = document2.activeElement;
     await this.workspace.revealLeaf(leaf);
     if (!this.workspace.getLeavesOfType(webViewType).includes(leaf)) return;
     const container = leaf.view.containerEl;
     if (!container.isConnected || container.clientWidth === 0 || container.clientHeight === 0) return;
-    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _b.leaf;
+    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian10.View)) == null ? void 0 : _b.leaf;
     if (currentLeaf !== activeLeaf && currentLeaf !== leaf) return;
     if (document2.activeElement !== activeElement && !container.contains(document2.activeElement)) return;
     this.workspace.setActiveLeaf(leaf, { focus: true });
@@ -26140,7 +26206,7 @@ var SynchronizedOutput = class {
 
 // src/modules/ptySession.ts
 var import_child_process2 = require("child_process");
-var import_obsidian10 = require("obsidian");
+var import_obsidian11 = require("obsidian");
 var fs9 = __toESM(require("fs"));
 var os8 = __toESM(require("os"));
 var path12 = __toESM(require("path"));
@@ -26555,7 +26621,7 @@ Unable to start the OpenCode Windows PTY: ${message}\r
     (_h = ptyProcess.stdout) == null ? void 0 : _h.on("data", (chunk) => {
       const str = chunk.toString();
       if (str.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
-        new import_obsidian10.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
+        new import_obsidian11.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
       }
       const output = this.backend === 1 /* WindowsConPty */ ? stripWindowsConPtyProbeArtifact(str) : chunk;
       if (output.length > 0) synchronizedOutput.push(typeof output === "string" ? Buffer.from(output) : output);
@@ -26579,7 +26645,7 @@ Unable to start the OpenCode Windows PTY: ${message}\r
         terminal.write(chunk);
       }
       if (str.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
-        new import_obsidian10.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
+        new import_obsidian11.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
       }
     });
     ptyProcess.on("exit", (code, signal) => {
@@ -26969,7 +27035,7 @@ function installCanvasFontTrim(target = defaultCanvasFontTarget()) {
 }
 
 // src/main.ts
-var OpencodePlugin = class extends import_obsidian11.Plugin {
+var OpencodePlugin = class extends import_obsidian12.Plugin {
   constructor() {
     super(...arguments);
     this.vaultRoot = "";
@@ -27040,11 +27106,11 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
         }
       },
       notice: (message) => {
-        new import_obsidian11.Notice(message);
+        new import_obsidian12.Notice(message);
       }
     });
-    await this.loadSettings();
-    if (this.app.vault.adapter instanceof import_obsidian11.FileSystemAdapter) {
+    const freshInstall = await this.loadSettings();
+    if (this.app.vault.adapter instanceof import_obsidian12.FileSystemAdapter) {
       this.vaultRoot = this.app.vault.adapter.getBasePath();
     } else {
       this.vaultRoot = "/";
@@ -27078,7 +27144,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
         this.viewCoordinator.noteSurfaceFocused("web");
       }
     }));
-    (0, import_obsidian11.addIcon)(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
+    (0, import_obsidian12.addIcon)(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
     this.addRibbonIcon(OPENCODE_ICON_ID, "Opencode terminal", (_evt) => {
       void this.activatePreferredView();
     });
@@ -27189,7 +27255,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       },
       revealTerminal: () => this.activateTerminalView(),
       notice: (message) => {
-        new import_obsidian11.Notice(message);
+        new import_obsidian12.Notice(message);
       },
       isWebTargetPreferred: () => this.isWebTargetPreferredForSharedCommand(),
       revealWeb: () => this.activateWebView(),
@@ -27203,10 +27269,24 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
     }));
     this.addSettingTab(new OpencodeSettingTab(this.app, this));
     this.registerEditorSuggest(new OpencodeEditorSuggest(this));
+    this.app.workspace.onLayoutReady(() => {
+      if (this.unloading || !this.settings.showReleaseNotes) return;
+      const version2 = this.manifest.version;
+      const message = releaseMessage(version2, this.settings.previousRelease, freshInstall);
+      if (!message) return;
+      const modal = new ReleaseNotesModal(this.app, message, () => {
+        if (this.unloading) return;
+        this.settings.previousRelease = version2;
+        void this.saveSettings().catch(() => new import_obsidian12.Notice("Could not save the release notes preference."));
+      });
+      this.register(() => modal.close());
+      modal.open();
+    });
   }
   async loadSettings() {
     const data = await this.loadData();
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data != null ? data : {});
+    return data == null;
   }
   async saveSettings() {
     for (const leaf of this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE)) {
@@ -27240,7 +27320,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
     });
   }
   setupStatusBar() {
-    if (!import_obsidian11.Platform.isDesktopApp) return;
+    if (!import_obsidian12.Platform.isDesktopApp) return;
     const item = this.addStatusBarItem();
     item.addClass("opencode-status-bar-item");
     this.statusButton = item.createEl("button", {
@@ -27248,7 +27328,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       attr: { type: "button" }
     });
     const icon = this.statusButton.createSpan({ cls: "opencode-status-icon", attr: { "aria-hidden": "true" } });
-    (0, import_obsidian11.setIcon)(icon, "terminal");
+    (0, import_obsidian12.setIcon)(icon, "terminal");
     this.statusBadge = this.statusButton.createSpan({
       cls: "opencode-status-badge",
       attr: { "aria-hidden": "true" }
@@ -27417,7 +27497,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       session,
       (url) => navigator.clipboard.writeText(url),
       (message) => {
-        new import_obsidian11.Notice(message);
+        new import_obsidian12.Notice(message);
       }
     );
   }
@@ -27442,7 +27522,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       }
     }
     if (!session) {
-      new import_obsidian11.Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI, or select it in conversations and use copy session link.");
+      new import_obsidian12.Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI, or select it in conversations and use copy session link.");
       return;
     }
     await this.copySessionLink(session);
@@ -27467,7 +27547,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       }
       await this.openTerminalWithSession(session.id, session.directory);
     } catch (error) {
-      new import_obsidian11.Notice(`Unable to open session link: ${error instanceof Error ? error.message : "session unavailable"}`);
+      new import_obsidian12.Notice(`Unable to open session link: ${error instanceof Error ? error.message : "session unavailable"}`);
     }
   }
   findSwitchTargetLeaf() {
