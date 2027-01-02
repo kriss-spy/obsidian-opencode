@@ -6,6 +6,13 @@ import * as path from "path";
 import { createChildEnvironment, EnvironmentVariables, flatpakEnvironmentArgs } from "./environment";
 import { findExecutableOnPath, identifyOpenCodeCli, OpenCodeCliGeneration, resolveOpencodeExecutable } from "./opencodeExecutable";
 
+export interface OpencodeSessionRevert {
+	messageID?: string;
+	partID?: string;
+	snapshot?: string;
+	files?: string[];
+}
+
 export interface OpencodeSession {
 	id: string;
 	title: string;
@@ -13,6 +20,58 @@ export interface OpencodeSession {
 	created: number;
 	projectId: string;
 	directory: string;
+	revert?: OpencodeSessionRevert;
+}
+
+export interface OpencodeV2ToolFileChange {
+	file: string;
+	patch?: string;
+	diff?: string;
+	status?: string;
+	additions?: number;
+	deletions?: number;
+	before?: string;
+	after?: string;
+	movePath?: string;
+	newFile?: string;
+	oldFile?: string;
+}
+
+export interface OpencodeV2MessagePart {
+	type: string;
+	id?: string;
+	callID?: string;
+	name?: string;
+	text?: string;
+	reverted?: boolean;
+	state?: {
+		status?: string;
+		error?: unknown;
+		isError?: boolean;
+		reverted?: boolean;
+		input?: Record<string, unknown>;
+		output?: string;
+		content?: Array<{ type?: string; text?: string }>;
+		metadata?: Record<string, unknown>;
+		time?: {
+			start?: number;
+			end?: number;
+			created?: number;
+			completed?: number;
+		};
+	};
+}
+
+export interface OpencodeV2Message {
+	id: string;
+	type: string;
+	reverted?: boolean;
+	time?: {
+		created?: number;
+		completed?: number;
+	};
+	content?: OpencodeV2MessagePart[];
+	text?: string;
 }
 
 export interface OpencodeMessage {
@@ -120,11 +179,38 @@ function parseSession(value: unknown): OpencodeSession {
 	};
 }
 
+function parseSessionRevert(value: unknown): OpencodeSessionRevert | undefined {
+	if (value === undefined || value === null) return undefined;
+	if (!isRecord(value)) return undefined;
+	const revert: OpencodeSessionRevert = {};
+	if (typeof value.messageID === "string" && value.messageID.trim()) {
+		revert.messageID = value.messageID.trim();
+	}
+	if (typeof value.partID === "string" && value.partID.trim()) {
+		revert.partID = value.partID.trim();
+	}
+	if (typeof value.snapshot === "string" && value.snapshot.trim()) {
+		revert.snapshot = value.snapshot.trim();
+	}
+	if (Array.isArray(value.files)) {
+		const files: string[] = [];
+		for (const item of value.files) {
+			if (typeof item === "string" && item.trim()) {
+				files.push(item.trim());
+			} else if (isRecord(item) && typeof item.file === "string" && item.file.trim()) {
+				files.push(item.file.trim());
+			}
+		}
+		if (files.length > 0) revert.files = files;
+	}
+	return Object.keys(revert).length > 0 ? revert : undefined;
+}
+
 function parseV2Session(value: unknown): OpencodeSession {
 	if (!isRecord(value) || !isRecord(value.location) || !isRecord(value.time)) {
 		throw new Error("OpenCode v2 session entries require location and time fields");
 	}
-	return parseSession({
+	const session = parseSession({
 		id: value.id,
 		title: value.title,
 		projectID: value.projectID,
@@ -132,12 +218,66 @@ function parseV2Session(value: unknown): OpencodeSession {
 		created: value.time.created,
 		updated: value.time.updated,
 	});
+	const revert = parseSessionRevert(value.revert);
+	if (revert) {
+		session.revert = revert;
+	}
+	return session;
 }
 
 function parseStableSessionList(raw: string): OpencodeSession[] {
 	const payload: unknown = JSON.parse(raw);
 	if (!Array.isArray(payload)) throw new Error("Expected a JSON array");
 	return payload.map(parseSession);
+}
+
+function parseV2MessagePage(raw: string): { messages: OpencodeV2Message[]; nextCursor?: string } {
+	const payload: unknown = JSON.parse(raw);
+	if (!isRecord(payload) || !Array.isArray(payload.data)) {
+		throw new Error("Expected an OpenCode v2 message response");
+	}
+	if (payload.cursor !== undefined && !isRecord(payload.cursor)) {
+		throw new Error("Expected OpenCode v2 message cursor metadata");
+	}
+	const rawNext = isRecord(payload.cursor) ? payload.cursor.next : undefined;
+	if (rawNext !== undefined && rawNext !== null && typeof rawNext !== "string") {
+		throw new Error("Expected OpenCode v2 message cursor to be a string");
+	}
+	const nextCursor = typeof rawNext === "string" && rawNext ? rawNext : undefined;
+	const messages: OpencodeV2Message[] = [];
+	for (const entry of payload.data) {
+		if (!isRecord(entry) || typeof entry.type !== "string") {
+			throw new Error("Expected every OpenCode v2 message to have a type");
+		}
+		if (entry.type === "assistant" && entry.content !== undefined && !Array.isArray(entry.content)) {
+			throw new Error("Expected assistant message content");
+		}
+		const id = typeof entry.id === "string" ? entry.id : "";
+		const message: OpencodeV2Message = {
+			id,
+			type: entry.type,
+		};
+		if (entry.reverted === true) {
+			message.reverted = true;
+		}
+		if (isRecord(entry.time)) {
+			const created = typeof entry.time.created === "number" ? entry.time.created : undefined;
+			const completed = typeof entry.time.completed === "number" ? entry.time.completed : undefined;
+			if (created !== undefined || completed !== undefined) {
+				message.time = { created, completed };
+			}
+		}
+		if (typeof entry.text === "string") {
+			message.text = entry.text;
+		}
+		if (Array.isArray(entry.content)) {
+			message.content = entry.content.filter((part): part is OpencodeV2MessagePart => (
+				isRecord(part) && typeof part.type === "string"
+			));
+		}
+		messages.push(message);
+	}
+	return { messages, nextCursor };
 }
 
 function parseV2SessionPage(raw: string): { sessions: OpencodeSession[]; nextCursor?: string } {
@@ -466,6 +606,38 @@ export class OpencodeClient {
 			return generation === "stable"
 				? await listStableSessions(run)
 				: await listV2Sessions(run, this.cwd);
+		} catch (error) {
+			if (error instanceof OpencodeError) throw error;
+			throw new MalformedCliOutputError(error);
+		}
+	}
+
+	async listV2SessionsPage(options: { cursor?: string; limit?: number } = {}): Promise<{ sessions: OpencodeSession[]; nextCursor?: string }> {
+		const run = this.commandRunner();
+		const limit = options.limit ?? 50;
+		const query = `/api/session?directory=${encodeURIComponent(this.cwd)}&roots=true&limit=${limit}${
+			options.cursor ? `&cursor=${encodeURIComponent(options.cursor)}` : "&order=desc"
+		}`;
+		try {
+			return parseV2SessionPage(await run(["api", "get", query]));
+		} catch (error) {
+			if (error instanceof OpencodeError) throw error;
+			throw new MalformedCliOutputError(error);
+		}
+	}
+
+	async listV2SessionMessagesPage(
+		sessionId: string,
+		options: { cursor?: string; limit?: number } = {}
+	): Promise<{ messages: OpencodeV2Message[]; nextCursor?: string }> {
+		if (!SAFE_ID_RE.test(sessionId)) throw new Error(`Invalid session ID: ${sessionId}`);
+		const run = this.commandRunner();
+		const limit = options.limit ?? 50;
+		const query = `/api/session/${sessionId}/message?limit=${limit}${
+			options.cursor ? `&cursor=${encodeURIComponent(options.cursor)}` : "&order=desc"
+		}`;
+		try {
+			return parseV2MessagePage(await run(["api", "get", query]));
 		} catch (error) {
 			if (error instanceof OpencodeError) throw error;
 			throw new MalformedCliOutputError(error);

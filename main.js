@@ -16393,12 +16393,37 @@ var require_constants = __commonJS({
 var require_buffer_util = __commonJS({
   "node_modules/ws/lib/buffer-util.js"(exports2, module2) {
     "use strict";
+    var { websocketMask, websocketUnmask } = require("http");
+    var {
+      types: { isAnyArrayBuffer }
+    } = require("util");
     var { EMPTY_BUFFER } = require_constants();
     var FastBuffer = Buffer[Symbol.species];
     function concat(list, totalLength) {
       if (list.length === 0) return EMPTY_BUFFER;
       if (list.length === 1) return list[0];
       const target = Buffer.allocUnsafe(totalLength);
+      let offset = 0;
+      for (let i = 0; i < list.length; i++) {
+        const buf = list[i];
+        target.set(buf, offset);
+        offset += buf.length;
+      }
+      if (offset < totalLength) {
+        return new FastBuffer(target.buffer, target.byteOffset, offset);
+      }
+      return target;
+    }
+    function concatSlow(list, totalLength) {
+      if (list.length === 0) return EMPTY_BUFFER;
+      if (list.length === 1) {
+        const buf = list[0];
+        if (buf.length === buf.buffer.byteLength) return buf;
+        const target2 = Buffer.allocUnsafeSlow(buf.length);
+        target2.set(buf);
+        return target2;
+      }
+      const target = Buffer.allocUnsafeSlow(totalLength);
       let offset = 0;
       for (let i = 0; i < list.length; i++) {
         const buf = list[i];
@@ -16430,7 +16455,7 @@ var require_buffer_util = __commonJS({
       toBuffer.readOnly = true;
       if (Buffer.isBuffer(data)) return data;
       let buf;
-      if (data instanceof ArrayBuffer) {
+      if (isAnyArrayBuffer(data)) {
         buf = new FastBuffer(data);
       } else if (ArrayBuffer.isView(data)) {
         buf = new FastBuffer(data.buffer, data.byteOffset, data.byteLength);
@@ -16442,12 +16467,22 @@ var require_buffer_util = __commonJS({
     }
     module2.exports = {
       concat,
+      concatSlow,
       mask: _mask,
       toArrayBuffer,
       toBuffer,
       unmask: _unmask
     };
-    if (!process.env.WS_NO_BUFFER_UTIL) {
+    if (websocketMask) {
+      module2.exports.mask = function(source, mask, output, offset, length) {
+        if (length < 24) _mask(source, mask, output, offset, length);
+        else websocketMask(source, mask, output, offset, length);
+      };
+      module2.exports.unmask = function(buffer, mask) {
+        if (buffer.length < 24) _unmask(buffer, mask);
+        else websocketUnmask(buffer, mask);
+      };
+    } else if (!process.env.WS_NO_BUFFER_UTIL) {
       try {
         const bufferUtil = require("bufferutil");
         module2.exports.mask = function(source, mask, output, offset, length) {
@@ -16521,14 +16556,14 @@ var require_permessage_deflate = __commonJS({
     var zlib = require("zlib");
     var bufferUtil = require_buffer_util();
     var Limiter = require_limiter();
-    var { kStatusCode } = require_constants();
+    var { kStatusCode, NOOP } = require_constants();
     var FastBuffer = Buffer[Symbol.species];
     var TRAILER = Buffer.from([0, 0, 255, 255]);
     var kPerMessageDeflate = /* @__PURE__ */ Symbol("permessage-deflate");
     var kTotalLength = /* @__PURE__ */ Symbol("total-length");
     var kCallback = /* @__PURE__ */ Symbol("callback");
     var kBuffers = /* @__PURE__ */ Symbol("buffers");
-    var kError = /* @__PURE__ */ Symbol("error");
+    var windowBitsRegex = /^(?:[89]|1[0-5])$/;
     var zlibLimiter;
     var PerMessageDeflate2 = class {
       /**
@@ -16601,7 +16636,7 @@ var require_permessage_deflate = __commonJS({
       /**
        * Accept an extension negotiation offer/response.
        *
-       * @param {Array} configurations The extension negotiation offers/reponse
+       * @param {Array} configurations The extension negotiation offers/response
        * @return {Object} Accepted configuration
        * @public
        */
@@ -16675,9 +16710,19 @@ var require_permessage_deflate = __commonJS({
        * @private
        */
       acceptAsClient(response) {
+        if (response.length > 1) {
+          throw new Error("Multiple extension negotiation responses");
+        }
         const params = response[0];
-        if (this._options.clientNoContextTakeover === false && params.client_no_context_takeover) {
+        if (!params.client_no_context_takeover) {
+          if (this._options.clientNoContextTakeover) {
+            params.client_no_context_takeover = true;
+          }
+        } else if (this._options.clientNoContextTakeover === false) {
           throw new Error('Unexpected parameter "client_no_context_takeover"');
+        }
+        if (this._options.serverNoContextTakeover && !params.server_no_context_takeover) {
+          throw new Error('Missing parameter "server_no_context_takeover"');
         }
         if (!params.client_max_window_bits) {
           if (typeof this._options.clientMaxWindowBits === "number") {
@@ -16688,12 +16733,15 @@ var require_permessage_deflate = __commonJS({
             'Unexpected or invalid parameter "client_max_window_bits"'
           );
         }
+        if (typeof this._options.serverMaxWindowBits === "number" && (!params.server_max_window_bits || params.server_max_window_bits > this._options.serverMaxWindowBits)) {
+          throw new Error('Missing or invalid parameter "server_max_window_bits"');
+        }
         return params;
       }
       /**
        * Normalize parameters.
        *
-       * @param {Array} configurations The extension negotiation offers/reponse
+       * @param {Array} configurations The extension negotiation offers/response
        * @return {Array} The offers/response with normalized parameters
        * @private
        */
@@ -16707,26 +16755,24 @@ var require_permessage_deflate = __commonJS({
             value = value[0];
             if (key === "client_max_window_bits") {
               if (value !== true) {
-                const num = +value;
-                if (!Number.isInteger(num) || num < 8 || num > 15) {
+                if (!windowBitsRegex.test(value)) {
                   throw new TypeError(
                     `Invalid value for parameter "${key}": ${value}`
                   );
                 }
-                value = num;
+                value = +value;
               } else if (!this._isServer) {
                 throw new TypeError(
                   `Invalid value for parameter "${key}": ${value}`
                 );
               }
             } else if (key === "server_max_window_bits") {
-              const num = +value;
-              if (!Number.isInteger(num) || num < 8 || num > 15) {
+              if (!windowBitsRegex.test(value)) {
                 throw new TypeError(
                   `Invalid value for parameter "${key}": ${value}`
                 );
               }
-              value = num;
+              value = +value;
             } else if (key === "client_no_context_takeover" || key === "server_no_context_takeover") {
               if (value !== true) {
                 throw new TypeError(
@@ -16800,17 +16846,11 @@ var require_permessage_deflate = __commonJS({
         this._inflate.write(data);
         if (fin) this._inflate.write(TRAILER);
         this._inflate.flush(() => {
-          const err = this._inflate[kError];
-          if (err) {
-            this._inflate.close();
-            this._inflate = null;
-            callback(err);
+          if (!this._inflate) {
             return;
           }
-          const data2 = bufferUtil.concat(
-            this._inflate[kBuffers],
-            this._inflate[kTotalLength]
-          );
+          const concat = fin ? bufferUtil.concat : bufferUtil.concatSlow;
+          const data2 = concat(this._inflate[kBuffers], this._inflate[kTotalLength]);
           if (this._inflate._readableState.endEmitted) {
             this._inflate.close();
             this._inflate = null;
@@ -16879,18 +16919,18 @@ var require_permessage_deflate = __commonJS({
         this[kBuffers].push(chunk);
         return;
       }
-      this[kError] = new RangeError("Max payload size exceeded");
-      this[kError].code = "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH";
-      this[kError][kStatusCode] = 1009;
       this.removeListener("data", inflateOnData);
-      this.reset();
+      this.removeListener("error", inflateOnError);
+      this.on("error", NOOP);
+      this.close();
+      this[kPerMessageDeflate]._inflate = null;
+      const err = new RangeError("Max payload size exceeded");
+      err.code = "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH";
+      err[kStatusCode] = 1009;
+      this[kCallback](err);
     }
     function inflateOnError(err) {
       this[kPerMessageDeflate]._inflate = null;
-      if (this[kError]) {
-        this[kCallback](this[kError]);
-        return;
-      }
       err[kStatusCode] = 1007;
       this[kCallback](err);
     }
@@ -17154,6 +17194,7 @@ var require_receiver = __commonJS({
         this[kWebSocket] = void 0;
         this._bufferedBytes = 0;
         this._buffers = [];
+        this._headIndex = 0;
         this._compressed = false;
         this._payloadLength = 0;
         this._mask = void 0;
@@ -17178,7 +17219,10 @@ var require_receiver = __commonJS({
        * @private
        */
       _write(chunk, encoding, cb) {
-        if (this._opcode === 8 && this._state == GET_INFO) return cb();
+        if (this._errored || this._opcode === 8 && this._state === GET_INFO) {
+          cb();
+          return;
+        }
         if (this._maxBufferedChunks > 0 && this._buffers.length >= this._maxBufferedChunks) {
           cb(
             this.createError(
@@ -17204,25 +17248,44 @@ var require_receiver = __commonJS({
        */
       consume(n) {
         this._bufferedBytes -= n;
-        if (n === this._buffers[0].length) return this._buffers.shift();
-        if (n < this._buffers[0].length) {
-          const buf = this._buffers[0];
-          this._buffers[0] = new FastBuffer(
-            buf.buffer,
-            buf.byteOffset + n,
-            buf.length - n
-          );
-          return new FastBuffer(buf.buffer, buf.byteOffset, n);
+        const head = this._buffers[this._headIndex];
+        if (n === head.length) {
+          this._headIndex++;
+          if (!this._fin && !this._compressed && this._state === GET_DATA && head.length !== head.buffer.byteLength) {
+            const dst2 = Buffer.allocUnsafeSlow(n);
+            dst2.set(head);
+            return dst2;
+          }
+          return head;
         }
-        const dst = Buffer.allocUnsafe(n);
+        if (n < head.length) {
+          this._buffers[this._headIndex] = new FastBuffer(
+            head.buffer,
+            head.byteOffset + n,
+            head.length - n
+          );
+          if (!this._fin && !this._compressed && this._state === GET_DATA) {
+            const dst2 = Buffer.allocUnsafeSlow(n);
+            dst2.set(new Uint8Array(head.buffer, head.byteOffset, n));
+            return dst2;
+          }
+          return new FastBuffer(head.buffer, head.byteOffset, n);
+        }
+        let dst;
+        if (!this._fin && !this._compressed && this._state === GET_DATA) {
+          dst = Buffer.allocUnsafeSlow(n);
+        } else {
+          dst = Buffer.allocUnsafe(n);
+        }
         do {
-          const buf = this._buffers[0];
+          const buf = this._buffers[this._headIndex];
           const offset = dst.length - n;
           if (n >= buf.length) {
-            dst.set(this._buffers.shift(), offset);
+            dst.set(buf, offset);
+            this._headIndex++;
           } else {
             dst.set(new Uint8Array(buf.buffer, buf.byteOffset, n), offset);
-            this._buffers[0] = new FastBuffer(
+            this._buffers[this._headIndex] = new FastBuffer(
               buf.buffer,
               buf.byteOffset + n,
               buf.length - n
@@ -17231,6 +17294,16 @@ var require_receiver = __commonJS({
           n -= buf.length;
         } while (n > 0);
         return dst;
+      }
+      /**
+       * Flushes already consumed buffers.
+       *
+       * @private
+       */
+      flushConsumedBuffers() {
+        if (this._headIndex === 0) return;
+        this._buffers.splice(0, this._headIndex);
+        this._headIndex = 0;
       }
       /**
        * Starts the parsing loop.
@@ -17259,10 +17332,12 @@ var require_receiver = __commonJS({
               break;
             case INFLATING:
             case DEFER_EVENT:
+              this.flushConsumedBuffers();
               this._loop = false;
               return;
           }
         } while (this._loop);
+        this.flushConsumedBuffers();
         if (!this._errored) cb();
       }
       /**
@@ -17276,7 +17351,17 @@ var require_receiver = __commonJS({
           this._loop = false;
           return;
         }
-        const buf = this.consume(2);
+        let buf = this._buffers[this._headIndex];
+        if (buf.length > 2) {
+          this._bufferedBytes -= 2;
+          this._buffers[this._headIndex] = new FastBuffer(
+            buf.buffer,
+            buf.byteOffset + 2,
+            buf.length - 2
+          );
+        } else {
+          buf = this.consume(2);
+        }
         if ((buf[0] & 48) !== 0) {
           const error = this.createError(
             RangeError,
@@ -17510,6 +17595,7 @@ var require_receiver = __commonJS({
             unmask(data, this._mask);
           }
         }
+        this._mask = void 0;
         if (this._opcode > 7) {
           this.controlMessage(data, cb);
           return;
@@ -17842,12 +17928,15 @@ var require_sender = __commonJS({
           target[2] = target[3] = 0;
           target.writeUIntBE(dataLength, 4, 6);
         }
-        if (!options.mask) return [target, data];
+        if (!options.mask) {
+          return dataLength ? [target, data] : [target];
+        }
         target[1] |= 128;
         target[offset - 4] = mask[0];
         target[offset - 3] = mask[1];
         target[offset - 2] = mask[2];
         target[offset - 1] = mask[3];
+        if (!dataLength) return [target];
         if (skipMasking) return [target, data];
         if (merge) {
           applyMask(data, mask, target, offset, dataLength);
@@ -18604,6 +18693,7 @@ var require_websocket = __commonJS({
     var https = require("https");
     var http2 = require("http");
     var net = require("net");
+    var querystring = require("querystring");
     var tls = require("tls");
     var { randomBytes: randomBytes2, createHash: createHash2 } = require("crypto");
     var { Duplex, Readable } = require("stream");
@@ -18661,21 +18751,38 @@ var require_websocket = __commonJS({
           this._isServer = false;
           this._redirects = 0;
           if (protocols === void 0) {
-            protocols = [];
+            if (!options || options.protocols === void 0) {
+              protocols = [];
+            } else if (Array.isArray(options.protocols)) {
+              protocols = options.protocols;
+            } else {
+              protocols = [options.protocols];
+            }
           } else if (!Array.isArray(protocols)) {
             if (typeof protocols === "object" && protocols !== null) {
               options = protocols;
-              protocols = [];
+              if (options.protocols === void 0) {
+                protocols = [];
+              } else if (Array.isArray(options.protocols)) {
+                protocols = options.protocols;
+              } else {
+                protocols = [options.protocols];
+              }
             } else {
               protocols = [protocols];
             }
           }
-          initAsClient(this, address, protocols, options);
+          options = initAsClient(this, address, protocols, options);
         } else {
-          this._autoPong = options.autoPong;
-          this._closeTimeout = options.closeTimeout;
           this._isServer = true;
         }
+        if (options.autoPong) {
+          this._autoPong = true;
+          this._autoPongComplete = () => autoPongComplete(this);
+          this._pendingAutoPongs = 0;
+          this._maxPendingAutoPongs = options.maxPendingAutoPongs | 0;
+        }
+        this._closeTimeout = options.closeTimeout;
       }
       /**
        * For historical reasons, the custom "nodebuffer" type is used by the default
@@ -18862,7 +18969,6 @@ var require_websocket = __commonJS({
           }
           return;
         }
-        this._readyState = _WebSocket.CLOSING;
         this._sender.close(code, data, !this._isServer, (err) => {
           if (err) return;
           this._closeFrameSent = true;
@@ -18870,6 +18976,7 @@ var require_websocket = __commonJS({
             this._socket.end();
           }
         });
+        this._readyState = _WebSocket.CLOSING;
         setCloseTimer(this);
       }
       /**
@@ -19086,6 +19193,7 @@ var require_websocket = __commonJS({
         maxBufferedChunks: 256 * 1024,
         maxFragments: 16 * 1024,
         maxPayload: 100 * 1024 * 1024,
+        maxPendingAutoPongs: 60,
         skipUTF8Validation: false,
         perMessageDeflate: true,
         followRedirects: false,
@@ -19094,14 +19202,13 @@ var require_websocket = __commonJS({
         socketPath: void 0,
         hostname: void 0,
         protocol: void 0,
+        protocols: void 0,
         timeout: void 0,
         method: "GET",
         host: void 0,
         path: void 0,
         port: void 0
       };
-      websocket._autoPong = opts.autoPong;
-      websocket._closeTimeout = opts.closeTimeout;
       if (!protocolVersions.includes(opts.protocolVersion)) {
         throw new RangeError(
           `Unsupported protocol version: ${opts.protocolVersion} (supported versions: ${protocolVersions.join(", ")})`
@@ -19117,10 +19224,9 @@ var require_websocket = __commonJS({
           throw new SyntaxError(`Invalid URL: ${address}`);
         }
       }
-      if (parsedUrl.protocol === "http:") {
-        parsedUrl.protocol = "ws:";
-      } else if (parsedUrl.protocol === "https:") {
-        parsedUrl.protocol = "wss:";
+      if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") {
+        parsedUrl = new URL2(parsedUrl);
+        parsedUrl.protocol = parsedUrl.protocol === "http:" ? "ws:" : "wss:";
       }
       websocket._url = parsedUrl.href;
       const isSecure = parsedUrl.protocol === "wss:";
@@ -19189,12 +19295,19 @@ var require_websocket = __commonJS({
         }
       }
       if (parsedUrl.username || parsedUrl.password) {
-        opts.auth = `${parsedUrl.username}:${parsedUrl.password}`;
+        const username = querystring.unescape(parsedUrl.username);
+        const password = querystring.unescape(parsedUrl.password);
+        opts.auth = `${username}:${password}`;
       }
       if (isIpcUrl) {
-        const parts = opts.path.split(":");
-        opts.socketPath = parts[0];
-        opts.path = parts[1];
+        const i = opts.path.indexOf(":");
+        if (i === -1) {
+          opts.socketPath = opts.path;
+          opts.path = "";
+        } else {
+          opts.socketPath = opts.path.slice(0, i);
+          opts.path = opts.path.slice(i + 1);
+        }
       }
       let req;
       if (opts.followRedirects) {
@@ -19221,7 +19334,13 @@ var require_websocket = __commonJS({
         if (opts.auth && !options.headers.authorization) {
           options.headers.authorization = "Basic " + Buffer.from(opts.auth).toString("base64");
         }
-        req = websocket._req = request2(opts);
+        try {
+          req = websocket._req = request2(opts);
+        } catch (err) {
+          if (websocket._redirects === 0) throw err;
+          emitErrorAndClose(websocket, err);
+          return;
+        }
         if (websocket._redirects) {
           websocket.emit("redirect", websocket.url, req);
         }
@@ -19238,7 +19357,16 @@ var require_websocket = __commonJS({
         req = websocket._req = null;
         emitErrorAndClose(websocket, err);
       });
+      req.on("information", (info) => {
+        if (req[kAborted]) return;
+        abortHandshake(
+          websocket,
+          req,
+          `Unexpected server response: ${info.statusCode}`
+        );
+      });
       req.on("response", (res) => {
+        if (req[kAborted]) return;
         const location = res.headers.location;
         const statusCode = res.statusCode;
         if (location && opts.followRedirects && statusCode >= 300 && statusCode < 400) {
@@ -19265,6 +19393,7 @@ var require_websocket = __commonJS({
         }
       });
       req.on("upgrade", (res, socket, head) => {
+        if (req[kAborted]) return;
         websocket.emit("upgrade", res);
         if (websocket.readyState !== WebSocket2.CONNECTING) return;
         req = websocket._req = null;
@@ -19338,6 +19467,7 @@ var require_websocket = __commonJS({
       } else {
         req.end();
       }
+      return opts;
     }
     function emitErrorAndClose(websocket, err) {
       websocket._readyState = WebSocket2.CLOSING;
@@ -19389,8 +19519,13 @@ var require_websocket = __commonJS({
     function receiverOnConclude(code, reason) {
       const websocket = this[kWebSocket];
       websocket._closeFrameReceived = true;
-      websocket._closeMessage = reason;
       websocket._closeCode = code;
+      if (reason.length === 0) {
+        websocket._closeMessage = EMPTY_BUFFER;
+      } else {
+        websocket._closeMessage = Buffer.allocUnsafeSlow(reason.length);
+        websocket._closeMessage.set(reason);
+      }
       if (websocket._socket[kWebSocket] === void 0) return;
       websocket._socket.removeListener("data", socketOnData);
       process.nextTick(resume, websocket._socket);
@@ -19421,8 +19556,18 @@ var require_websocket = __commonJS({
     }
     function receiverOnPing(data) {
       const websocket = this[kWebSocket];
-      if (websocket._autoPong) websocket.pong(data, !this._isServer, NOOP);
+      if (websocket._autoPong && websocket.readyState === WebSocket2.OPEN) {
+        if (websocket._maxPendingAutoPongs > 0 && websocket._pendingAutoPongs >= websocket._maxPendingAutoPongs) {
+          websocket.terminate();
+        } else {
+          websocket._pendingAutoPongs++;
+          websocket.pong(data, !this._isServer, websocket._autoPongComplete);
+        }
+      }
       websocket.emit("ping", data);
+    }
+    function autoPongComplete(websocket) {
+      websocket._pendingAutoPongs--;
     }
     function receiverOnPong(data) {
       this[kWebSocket].emit("pong", data);
@@ -19677,6 +19822,8 @@ var require_websocket_server = __commonJS({
        *     fragments
        * @param {Number} [options.maxPayload=104857600] The maximum allowed message
        *     size
+       * @param {Number} [options.maxPendingAutoPongs=60] The maximum number of
+       *     pending automatic pongs
        * @param {Boolean} [options.noServer=false] Enable no server mode
        * @param {String} [options.path] Accept only connections matching this path
        * @param {(Boolean|Object)} [options.perMessageDeflate=false] Enable/disable
@@ -19699,6 +19846,7 @@ var require_websocket_server = __commonJS({
           maxBufferedChunks: 256 * 1024,
           maxFragments: 16 * 1024,
           maxPayload: 100 * 1024 * 1024,
+          maxPendingAutoPongs: 60,
           skipUTF8Validation: false,
           perMessageDeflate: false,
           handleProtocols: null,
@@ -19724,8 +19872,10 @@ var require_websocket_server = __commonJS({
           this._server = http2.createServer((req, res) => {
             const body = http2.STATUS_CODES[426];
             res.writeHead(426, {
+              Connection: "Upgrade",
               "Content-Length": body.length,
-              "Content-Type": "text/plain"
+              "Content-Type": "text/plain",
+              Upgrade: "websocket"
             });
             res.end(body);
           });
@@ -19843,10 +19993,12 @@ var require_websocket_server = __commonJS({
         socket.on("error", socketOnError);
         const key = req.headers["sec-websocket-key"];
         const upgrade = req.headers.upgrade;
-        const version2 = +req.headers["sec-websocket-version"];
+        const version2 = req.headers["sec-websocket-version"];
         if (req.method !== "GET") {
           const message = "Invalid HTTP method";
-          abortHandshakeOrEmitwsClientError(this, req, socket, 405, message);
+          abortHandshakeOrEmitwsClientError(this, req, socket, 405, message, {
+            Allow: "GET"
+          });
           return;
         }
         if (upgrade === void 0 || upgrade.toLowerCase() !== "websocket") {
@@ -19859,7 +20011,7 @@ var require_websocket_server = __commonJS({
           abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
           return;
         }
-        if (version2 !== 13 && version2 !== 8) {
+        if (version2 !== "13" && version2 !== "8") {
           const message = "Missing or invalid Sec-WebSocket-Version header";
           abortHandshakeOrEmitwsClientError(this, req, socket, 400, message, {
             "Sec-WebSocket-Version": "13, 8"
@@ -19903,7 +20055,7 @@ var require_websocket_server = __commonJS({
         }
         if (this.options.verifyClient) {
           const info = {
-            origin: req.headers[`${version2 === 8 ? "sec-websocket-origin" : "origin"}`],
+            origin: req.headers[`${version2 === "8" ? "sec-websocket-origin" : "origin"}`],
             secure: !!(req.socket.authorized || req.socket.encrypted),
             req
           };
@@ -20042,9 +20194,9 @@ __export(main_exports, {
   default: () => OpencodePlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian12 = require("obsidian");
-var path14 = __toESM(require("node:path"));
-var import_node_fs5 = require("node:fs");
+var import_obsidian13 = require("obsidian");
+var path15 = __toESM(require("node:path"));
+var import_node_fs6 = require("node:fs");
 
 // src/settings.ts
 var DEFAULT_SETTINGS = {
@@ -20732,11 +20884,37 @@ function parseSession(value) {
     directory: value.directory
   };
 }
+function parseSessionRevert(value) {
+  if (value === void 0 || value === null) return void 0;
+  if (!isRecord2(value)) return void 0;
+  const revert = {};
+  if (typeof value.messageID === "string" && value.messageID.trim()) {
+    revert.messageID = value.messageID.trim();
+  }
+  if (typeof value.partID === "string" && value.partID.trim()) {
+    revert.partID = value.partID.trim();
+  }
+  if (typeof value.snapshot === "string" && value.snapshot.trim()) {
+    revert.snapshot = value.snapshot.trim();
+  }
+  if (Array.isArray(value.files)) {
+    const files = [];
+    for (const item of value.files) {
+      if (typeof item === "string" && item.trim()) {
+        files.push(item.trim());
+      } else if (isRecord2(item) && typeof item.file === "string" && item.file.trim()) {
+        files.push(item.file.trim());
+      }
+    }
+    if (files.length > 0) revert.files = files;
+  }
+  return Object.keys(revert).length > 0 ? revert : void 0;
+}
 function parseV2Session(value) {
   if (!isRecord2(value) || !isRecord2(value.location) || !isRecord2(value.time)) {
     throw new Error("OpenCode v2 session entries require location and time fields");
   }
-  return parseSession({
+  const session = parseSession({
     id: value.id,
     title: value.title,
     projectID: value.projectID,
@@ -20744,11 +20922,62 @@ function parseV2Session(value) {
     created: value.time.created,
     updated: value.time.updated
   });
+  const revert = parseSessionRevert(value.revert);
+  if (revert) {
+    session.revert = revert;
+  }
+  return session;
 }
 function parseStableSessionList(raw) {
   const payload = JSON.parse(raw);
   if (!Array.isArray(payload)) throw new Error("Expected a JSON array");
   return payload.map(parseSession);
+}
+function parseV2MessagePage(raw) {
+  const payload = JSON.parse(raw);
+  if (!isRecord2(payload) || !Array.isArray(payload.data)) {
+    throw new Error("Expected an OpenCode v2 message response");
+  }
+  if (payload.cursor !== void 0 && !isRecord2(payload.cursor)) {
+    throw new Error("Expected OpenCode v2 message cursor metadata");
+  }
+  const rawNext = isRecord2(payload.cursor) ? payload.cursor.next : void 0;
+  if (rawNext !== void 0 && rawNext !== null && typeof rawNext !== "string") {
+    throw new Error("Expected OpenCode v2 message cursor to be a string");
+  }
+  const nextCursor = typeof rawNext === "string" && rawNext ? rawNext : void 0;
+  const messages = [];
+  for (const entry of payload.data) {
+    if (!isRecord2(entry) || typeof entry.type !== "string") {
+      throw new Error("Expected every OpenCode v2 message to have a type");
+    }
+    if (entry.type === "assistant" && entry.content !== void 0 && !Array.isArray(entry.content)) {
+      throw new Error("Expected assistant message content");
+    }
+    const id = typeof entry.id === "string" ? entry.id : "";
+    const message = {
+      id,
+      type: entry.type
+    };
+    if (entry.reverted === true) {
+      message.reverted = true;
+    }
+    if (isRecord2(entry.time)) {
+      const created = typeof entry.time.created === "number" ? entry.time.created : void 0;
+      const completed = typeof entry.time.completed === "number" ? entry.time.completed : void 0;
+      if (created !== void 0 || completed !== void 0) {
+        message.time = { created, completed };
+      }
+    }
+    if (typeof entry.text === "string") {
+      message.text = entry.text;
+    }
+    if (Array.isArray(entry.content)) {
+      message.content = entry.content.filter((part) => isRecord2(part) && typeof part.type === "string");
+    }
+    messages.push(message);
+  }
+  return { messages, nextCursor };
 }
 function parseV2SessionPage(raw) {
   const payload = JSON.parse(raw);
@@ -21014,6 +21243,31 @@ ${result.stderr}`;
     const run = this.commandRunner();
     try {
       return generation === "stable" ? await listStableSessions(run) : await listV2Sessions(run, this.cwd);
+    } catch (error) {
+      if (error instanceof OpencodeError) throw error;
+      throw new MalformedCliOutputError(error);
+    }
+  }
+  async listV2SessionsPage(options = {}) {
+    var _a;
+    const run = this.commandRunner();
+    const limit = (_a = options.limit) != null ? _a : 50;
+    const query = `/api/session?directory=${encodeURIComponent(this.cwd)}&roots=true&limit=${limit}${options.cursor ? `&cursor=${encodeURIComponent(options.cursor)}` : "&order=desc"}`;
+    try {
+      return parseV2SessionPage(await run(["api", "get", query]));
+    } catch (error) {
+      if (error instanceof OpencodeError) throw error;
+      throw new MalformedCliOutputError(error);
+    }
+  }
+  async listV2SessionMessagesPage(sessionId, options = {}) {
+    var _a;
+    if (!SAFE_ID_RE.test(sessionId)) throw new Error(`Invalid session ID: ${sessionId}`);
+    const run = this.commandRunner();
+    const limit = (_a = options.limit) != null ? _a : 50;
+    const query = `/api/session/${sessionId}/message?limit=${limit}${options.cursor ? `&cursor=${encodeURIComponent(options.cursor)}` : "&order=desc"}`;
+    try {
+      return parseV2MessagePage(await run(["api", "get", query]));
     } catch (error) {
       if (error instanceof OpencodeError) throw error;
       throw new MalformedCliOutputError(error);
@@ -23975,9 +24229,9 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian5.
       vaultRoot: this.plugin.vaultRoot,
       wslDistro: terminalEnvironment.WSL_DISTRO_NAME,
       allowExternalNotes: (0, import_obsidian5.requireApiVersion)("1.14.2"),
-      hasNote: (path15) => {
+      hasNote: (path16) => {
         var _a2;
-        return Boolean(((_a2 = this.app.vault.getFileByPath(path15)) == null ? void 0 : _a2.extension.toLowerCase()) === "md");
+        return Boolean(((_a2 = this.app.vault.getFileByPath(path16)) == null ? void 0 : _a2.extension.toLowerCase()) === "md");
       },
       isModEvent: (event) => Boolean(import_obsidian5.Keymap.isModEvent(event)),
       openExternal: (url) => {
@@ -25866,9 +26120,1068 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian8.ItemView {
   }
 };
 
-// src/opencodeEditorSuggest.ts
+// src/views/noteSessionsView.ts
 var import_obsidian9 = require("obsidian");
-var OpencodeEditorSuggest = class extends import_obsidian9.EditorSuggest {
+
+// src/modules/noteSessionAttribution.ts
+var import_node_fs4 = require("node:fs");
+var path11 = __toESM(require("node:path"));
+var EDIT_TOOL_NAMES = /* @__PURE__ */ new Set([
+  "edit",
+  "write",
+  "patch",
+  "apply_patch",
+  "multiedit",
+  "multi_edit"
+]);
+var NO_OP_OUTPUT_RE = /\b(no changes?(?: made| detected)?|unchanged|identical content|already up to date|0 replacements?|nothing changed)\b/i;
+var ERROR_OUTPUT_RE = /^\s*(error|failed|unable to|permission denied|enoent|eacces)\b/i;
+var MONOTONIC_MESSAGE_ID_RE = /^msg_[0-9a-f]+/i;
+var MAX_DIFF_PREVIEW_LINES = 12;
+var MAX_DIFF_PREVIEW_LINE_CHARS = 160;
+var MAX_WRITE_PREVIEW_LINES = 8;
+function isRecord3(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function defaultRealpath(filePath) {
+  return import_node_fs4.realpathSync.native(filePath);
+}
+function resolveWithExistingAncestor(targetPath, pathApi2, realpath) {
+  const normalized = pathApi2.resolve(targetPath);
+  try {
+    return realpath(normalized);
+  } catch (e) {
+  }
+  const trailingSegments = [];
+  let current = normalized;
+  while (true) {
+    const parent = pathApi2.dirname(current);
+    if (parent === current) {
+      return normalized;
+    }
+    trailingSegments.unshift(pathApi2.basename(current));
+    current = parent;
+    try {
+      const resolvedParent = realpath(current);
+      return pathApi2.join(resolvedParent, ...trailingSegments);
+    } catch (e) {
+    }
+  }
+}
+function canonicalizeFilePath(filePath, baseDirectory, options = {}) {
+  var _a, _b;
+  const platform = (_a = options.platform) != null ? _a : process.platform;
+  const isWindows = platform === "win32";
+  const pathApi2 = isWindows ? path11.win32 : path11.posix;
+  const realpath = (_b = options.realpath) != null ? _b : defaultRealpath;
+  const trimmed = filePath.trim();
+  const normalizedInput = isWindows ? trimmed.replace(/\//g, "\\") : trimmed.replace(/\\/g, "/");
+  const normalizedBase = baseDirectory ? isWindows ? baseDirectory.trim().replace(/\//g, "\\") : baseDirectory.trim().replace(/\\/g, "/") : void 0;
+  const combined = pathApi2.isAbsolute(normalizedInput) ? pathApi2.normalize(normalizedInput) : normalizedBase ? pathApi2.resolve(normalizedBase, normalizedInput) : pathApi2.resolve(normalizedInput);
+  const canonical2 = resolveWithExistingAncestor(combined, pathApi2, realpath);
+  return isWindows ? canonical2.toLowerCase() : canonical2;
+}
+function directoriesOverlap(left, right, options = {}) {
+  var _a;
+  const platform = (_a = options.platform) != null ? _a : process.platform;
+  const pathApi2 = platform === "win32" ? path11.win32 : path11.posix;
+  const leftCanonical = canonicalizeFilePath(left, void 0, options);
+  const rightCanonical = canonicalizeFilePath(right, void 0, options);
+  const isSameOrInside2 = (parent, candidate) => {
+    const rel = pathApi2.relative(parent, candidate);
+    return rel === "" || !rel.startsWith(`..${pathApi2.sep}`) && rel !== ".." && !pathApi2.isAbsolute(rel);
+  };
+  return isSameOrInside2(leftCanonical, rightCanonical) || isSameOrInside2(rightCanonical, leftCanonical);
+}
+function truncateLine(line, maxLength = MAX_DIFF_PREVIEW_LINE_CHARS) {
+  if (line.length <= maxLength) return line;
+  return `${line.slice(0, maxLength - 1)}\u2026`;
+}
+function countDiffLines(patch) {
+  let additions = 0;
+  let deletions = 0;
+  for (const line of patch.split(/\r?\n/)) {
+    if (line.startsWith("+++") || line.startsWith("---")) continue;
+    if (line.startsWith("+")) additions += 1;
+    else if (line.startsWith("-")) deletions += 1;
+  }
+  return { additions, deletions, hasHunkChanges: additions > 0 || deletions > 0 };
+}
+function buildDiffPreview(patch, maxLines = MAX_DIFF_PREVIEW_LINES) {
+  if (!patch || !patch.trim()) return { preview: null, truncated: false };
+  const rawLines = patch.split(/\r?\n/);
+  const meaningful = [];
+  for (const rawLine of rawLines) {
+    if (rawLine.startsWith("Index:") || rawLine.startsWith("====") || rawLine.startsWith("diff --git") || rawLine.startsWith("--- ") || rawLine.startsWith("+++ ") || rawLine === "\\ No newline at end of file") {
+      continue;
+    }
+    if (meaningful.length === 0 && !rawLine.trim()) continue;
+    meaningful.push(truncateLine(rawLine));
+  }
+  while (meaningful.length > 0 && !meaningful[meaningful.length - 1].trim()) {
+    meaningful.pop();
+  }
+  if (meaningful.length === 0) return { preview: null, truncated: false };
+  if (meaningful.length <= maxLines) {
+    return { preview: meaningful.join("\n"), truncated: false };
+  }
+  return {
+    preview: meaningful.slice(0, maxLines).join("\n"),
+    truncated: true
+  };
+}
+function buildWriteContentPreview(content, changeKind) {
+  if (typeof content !== "string" || content.length === 0) {
+    return { preview: null, truncated: false, lineCount: 0 };
+  }
+  const lines = content.split(/\r?\n/);
+  const prefix = changeKind === "added" ? "+ " : "  ";
+  const shown = lines.slice(0, MAX_WRITE_PREVIEW_LINES).map((line) => truncateLine(`${prefix}${line}`));
+  return {
+    preview: shown.join("\n"),
+    truncated: lines.length > MAX_WRITE_PREVIEW_LINES,
+    lineCount: lines.length
+  };
+}
+function normalizeChangeKind(rawStatus, toolName) {
+  if (typeof rawStatus === "string") {
+    const lower = rawStatus.trim().toLowerCase();
+    if (lower === "added" || lower === "created" || lower === "create" || lower === "new") return "added";
+    if (lower === "deleted" || lower === "removed" || lower === "delete") return "deleted";
+    if (lower === "renamed" || lower === "moved" || lower === "rename") return "renamed";
+    if (lower === "unchanged" || lower === "noop" || lower === "no-op") return "unchanged";
+    if (lower === "modified" || lower === "updated" || lower === "changed" || lower === "edited") return "modified";
+  }
+  return toolName === "write" ? "modified" : "modified";
+}
+function formatDelta(additions, deletions) {
+  const parts = [];
+  if (additions !== null && additions > 0) parts.push(`+${additions}`);
+  if (deletions !== null && deletions > 0) parts.push(`-${deletions}`);
+  if (parts.length === 0 && additions === 0 && deletions === 0) return "";
+  return parts.join(" / ");
+}
+function formatEditSummary(changeKind, toolName, additions, deletions, writtenLines) {
+  const delta = formatDelta(additions, deletions);
+  if (changeKind === "added") {
+    if (delta) return `Created (${delta})`;
+    if (writtenLines !== void 0 && writtenLines > 0) {
+      return `Created (${writtenLines} ${writtenLines === 1 ? "line" : "lines"})`;
+    }
+    return "Created file";
+  }
+  if (changeKind === "deleted") {
+    return delta ? `Deleted (${delta})` : "Deleted file";
+  }
+  if (changeKind === "renamed") {
+    return delta ? `Renamed (${delta})` : "Renamed file";
+  }
+  if (delta) return `Edited (${delta})`;
+  if (toolName === "write" && writtenLines !== void 0 && writtenLines > 0) {
+    return `Wrote file (${writtenLines} ${writtenLines === 1 ? "line" : "lines"})`;
+  }
+  return toolName === "write" ? "Wrote file" : "Edited file";
+}
+function extractToolTextOutput(part) {
+  const chunks = [];
+  const state = part.state;
+  if (!state) return "";
+  if (typeof state.output === "string" && state.output.trim()) {
+    chunks.push(state.output.trim());
+  }
+  if (Array.isArray(state.content)) {
+    for (const item of state.content) {
+      if (isRecord3(item) && typeof item.text === "string" && item.text.trim()) {
+        chunks.push(item.text.trim());
+      }
+    }
+  }
+  return chunks.join("\n");
+}
+function extractStringField(record, keys) {
+  if (!record) return null;
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+  }
+  return null;
+}
+function resolveEditTimestamp(part, message, session) {
+  var _a, _b, _c;
+  const partTime = (_a = part.state) == null ? void 0 : _a.time;
+  if (typeof (partTime == null ? void 0 : partTime.completed) === "number") return partTime.completed;
+  if (typeof (partTime == null ? void 0 : partTime.end) === "number") return partTime.end;
+  if (typeof (partTime == null ? void 0 : partTime.start) === "number") return partTime.start;
+  if (typeof (partTime == null ? void 0 : partTime.created) === "number") return partTime.created;
+  if (typeof ((_b = message.time) == null ? void 0 : _b.completed) === "number") return message.time.completed;
+  if (typeof ((_c = message.time) == null ? void 0 : _c.created) === "number") return message.time.created;
+  return session.updated;
+}
+function isPartReverted(session, message, messageIndexChronological, revertMessageIndex, part, partIndex, revertPartIndex, truncatedMessages) {
+  var _a;
+  if (message.reverted === true || part.reverted === true || ((_a = part.state) == null ? void 0 : _a.reverted) === true) {
+    return true;
+  }
+  const revert = session.revert;
+  if (!(revert == null ? void 0 : revert.messageID)) return false;
+  if (revertMessageIndex >= 0) {
+    if (messageIndexChronological > revertMessageIndex) return true;
+    if (messageIndexChronological === revertMessageIndex) {
+      if (!revert.partID) return true;
+      if (revertPartIndex >= 0) return partIndex >= revertPartIndex;
+      return true;
+    }
+    return false;
+  }
+  if (truncatedMessages && MONOTONIC_MESSAGE_ID_RE.test(message.id) && MONOTONIC_MESSAGE_ID_RE.test(revert.messageID)) {
+    return message.id >= revert.messageID;
+  }
+  return false;
+}
+function extractFileEditsFromToolPart(session, message, part, reverted, options) {
+  var _a;
+  if (part.type !== "tool") return [];
+  const toolName = typeof part.name === "string" ? part.name.trim().toLowerCase() : "";
+  if (!EDIT_TOOL_NAMES.has(toolName)) return [];
+  const state = part.state;
+  if (!isRecord3(state) || state.status !== "completed") return [];
+  if (state.isError === true || state.error !== void 0 && state.error !== null && state.error !== false && state.error !== "") {
+    return [];
+  }
+  const metadata = isRecord3(state.metadata) ? state.metadata : void 0;
+  const input = isRecord3(state.input) ? state.input : void 0;
+  const timestamp = resolveEditTimestamp(part, message, session);
+  const toolCallId = typeof part.id === "string" && part.id.trim() ? part.id.trim() : typeof part.callID === "string" && part.callID.trim() ? part.callID.trim() : null;
+  if (metadata && Array.isArray(metadata.files)) {
+    const results = [];
+    for (const rawFileEntry of metadata.files) {
+      if (!isRecord3(rawFileEntry)) continue;
+      const rawFilePath = extractStringField(rawFileEntry, ["file", "path", "newFile", "movePath"]);
+      if (!rawFilePath) continue;
+      const kind = normalizeChangeKind(rawFileEntry.status, toolName);
+      if (kind === "unchanged") continue;
+      const patchText = typeof rawFileEntry.patch === "string" ? rawFileEntry.patch : typeof rawFileEntry.diff === "string" ? rawFileEntry.diff : void 0;
+      const patchCounts = patchText ? countDiffLines(patchText) : null;
+      const additions = typeof rawFileEntry.additions === "number" ? rawFileEntry.additions : patchCounts ? patchCounts.additions : null;
+      const deletions = typeof rawFileEntry.deletions === "number" ? rawFileEntry.deletions : patchCounts ? patchCounts.deletions : null;
+      if (typeof rawFileEntry.before === "string" && typeof rawFileEntry.after === "string" && rawFileEntry.before === rawFileEntry.after) {
+        continue;
+      }
+      if (toolName === "edit" && typeof (input == null ? void 0 : input.oldString) === "string" && typeof (input == null ? void 0 : input.newString) === "string" && input.oldString === input.newString && (additions === null || additions === 0) && (deletions === null || deletions === 0)) {
+        continue;
+      }
+      const hasRealModification = kind === "added" || kind === "deleted" || kind === "renamed" || additions !== null && additions > 0 || deletions !== null && deletions > 0 || Boolean(patchCounts == null ? void 0 : patchCounts.hasHunkChanges);
+      if (!hasRealModification) continue;
+      const { preview, truncated } = buildDiffPreview(patchText);
+      const summary = formatEditSummary(kind, toolName, additions, deletions);
+      const targetPaths = /* @__PURE__ */ new Set([
+        canonicalizeFilePath(rawFilePath, session.directory, options)
+      ]);
+      const movePath = extractStringField(rawFileEntry, ["movePath", "newFile"]);
+      if (movePath) {
+        targetPaths.add(canonicalizeFilePath(movePath, session.directory, options));
+      }
+      for (const canonicalPath2 of targetPaths) {
+        results.push({
+          canonicalPath: canonicalPath2,
+          edit: {
+            sessionId: session.id,
+            messageId: message.id,
+            toolCallId,
+            toolName,
+            changeKind: kind,
+            timestamp,
+            additions,
+            deletions,
+            summary,
+            diffPreview: preview,
+            diffTruncated: truncated,
+            reverted
+          }
+        });
+      }
+    }
+    return results;
+  }
+  const rawTargetPath = (_a = extractStringField(metadata, ["file", "filepath", "filePath", "path"])) != null ? _a : extractStringField(input, ["path", "filePath", "file_path", "file"]);
+  if (!rawTargetPath) return [];
+  if ((metadata == null ? void 0 : metadata.unchanged) === true || (metadata == null ? void 0 : metadata.changed) === false) return [];
+  const outputText = extractToolTextOutput(part);
+  if (outputText && (NO_OP_OUTPUT_RE.test(outputText) || ERROR_OUTPUT_RE.test(outputText))) {
+    return [];
+  }
+  const singlePatch = extractStringField(metadata, ["patch", "diff"]);
+  if (singlePatch) {
+    const counts = countDiffLines(singlePatch);
+    const kind = normalizeChangeKind(metadata == null ? void 0 : metadata.status, toolName);
+    if (kind === "unchanged") return [];
+    if (kind === "modified" && !counts.hasHunkChanges) return [];
+    const { preview, truncated } = buildDiffPreview(singlePatch);
+    return [{
+      canonicalPath: canonicalizeFilePath(rawTargetPath, session.directory, options),
+      edit: {
+        sessionId: session.id,
+        messageId: message.id,
+        toolCallId,
+        toolName,
+        changeKind: kind,
+        timestamp,
+        additions: counts.additions,
+        deletions: counts.deletions,
+        summary: formatEditSummary(kind, toolName, counts.additions, counts.deletions),
+        diffPreview: preview,
+        diffTruncated: truncated,
+        reverted
+      }
+    }];
+  }
+  if (toolName === "write") {
+    const createdMatch = /\bcreated file\b/i.test(outputText);
+    const wroteMatch = /\bwrote file\b|\bfile written\b|\bsuccessfully wrote\b/i.test(outputText);
+    if (!createdMatch && !wroteMatch) return [];
+    const changeKind = createdMatch ? "added" : "modified";
+    const writtenContent = typeof (input == null ? void 0 : input.content) === "string" ? input.content : null;
+    const { preview, truncated, lineCount } = buildWriteContentPreview(writtenContent, changeKind);
+    const additions = changeKind === "added" && lineCount > 0 ? lineCount : null;
+    return [{
+      canonicalPath: canonicalizeFilePath(rawTargetPath, session.directory, options),
+      edit: {
+        sessionId: session.id,
+        messageId: message.id,
+        toolCallId,
+        toolName,
+        changeKind,
+        timestamp,
+        additions,
+        deletions: null,
+        summary: formatEditSummary(changeKind, toolName, additions, null, lineCount),
+        diffPreview: preview,
+        diffTruncated: truncated,
+        reverted
+      }
+    }];
+  }
+  return [];
+}
+function extractEditsFromSessionMessages(session, messagesDesc, options = {}) {
+  var _a, _b, _c;
+  const chronological = [...messagesDesc].reverse();
+  const revertMessageId = (_a = session.revert) == null ? void 0 : _a.messageID;
+  const revertPartId = (_b = session.revert) == null ? void 0 : _b.partID;
+  const revertMessageIndex = revertMessageId ? chronological.findIndex((msg) => msg.id === revertMessageId) : -1;
+  const truncatedMessages = (_c = options.truncatedMessages) != null ? _c : false;
+  const editsByFile = /* @__PURE__ */ new Map();
+  for (let msgIdx = 0; msgIdx < chronological.length; msgIdx += 1) {
+    const message = chronological[msgIdx];
+    if (message.type !== "assistant" || !Array.isArray(message.content)) continue;
+    const revertPartIndex = revertMessageIndex === msgIdx && revertPartId ? message.content.findIndex((part) => part.id === revertPartId || part.callID === revertPartId) : -1;
+    for (let partIdx = 0; partIdx < message.content.length; partIdx += 1) {
+      const part = message.content[partIdx];
+      const reverted = isPartReverted(
+        session,
+        message,
+        msgIdx,
+        revertMessageIndex,
+        part,
+        partIdx,
+        revertPartIndex,
+        truncatedMessages
+      );
+      const extracted = extractFileEditsFromToolPart(session, message, part, reverted, options);
+      for (const { canonicalPath: canonicalPath2, edit } of extracted) {
+        const list = editsByFile.get(canonicalPath2);
+        if (list) list.push(edit);
+        else editsByFile.set(canonicalPath2, [edit]);
+      }
+    }
+  }
+  for (const list of editsByFile.values()) {
+    list.sort((a, b) => b.timestamp - a.timestamp);
+  }
+  return editsByFile;
+}
+function summarizeSessionEdits(edits) {
+  let additionsTotal = 0;
+  let hasAdditions = false;
+  let deletionsTotal = 0;
+  let hasDeletions = false;
+  let revertedCount = 0;
+  for (const edit of edits) {
+    if (edit.additions !== null) {
+      additionsTotal += edit.additions;
+      hasAdditions = true;
+    }
+    if (edit.deletions !== null) {
+      deletionsTotal += edit.deletions;
+      hasDeletions = true;
+    }
+    if (edit.reverted) {
+      revertedCount += 1;
+    }
+  }
+  const totalAdditions = hasAdditions ? additionsTotal : null;
+  const totalDeletions = hasDeletions ? deletionsTotal : null;
+  const revertState = revertedCount === 0 ? "none" : revertedCount === edits.length ? "all" : "partial";
+  if (edits.length === 1) {
+    return {
+      summary: edits[0].summary,
+      totalAdditions,
+      totalDeletions,
+      revertState
+    };
+  }
+  const delta = formatDelta(totalAdditions, totalDeletions);
+  return {
+    summary: delta ? `${edits.length} edits (${delta})` : `${edits.length} edits`,
+    totalAdditions,
+    totalDeletions,
+    revertState
+  };
+}
+function sessionFingerprint(session) {
+  var _a, _b, _c, _d;
+  return [
+    session.id,
+    String(session.updated),
+    (_b = (_a = session.revert) == null ? void 0 : _a.messageID) != null ? _b : "",
+    (_d = (_c = session.revert) == null ? void 0 : _c.partID) != null ? _d : ""
+  ].join("|");
+}
+async function mapWithConcurrency(items, concurrency, worker) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const runners = Array.from({ length: limit }, async () => {
+    while (true) {
+      const current = nextIndex;
+      nextIndex += 1;
+      if (current >= items.length) return;
+      results[current] = await worker(items[current]);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+var NoteSessionAttributionIndex = class {
+  constructor(options) {
+    this.sessionCache = /* @__PURE__ */ new Map();
+    var _a, _b, _c, _d;
+    this.source = options.source;
+    this.vaultRoot = options.vaultRoot;
+    this.maxSessions = (_a = options.maxSessions) != null ? _a : 50;
+    this.maxMessagePagesPerSession = (_b = options.maxMessagePagesPerSession) != null ? _b : 10;
+    this.pageSize = (_c = options.pageSize) != null ? _c : 50;
+    this.concurrency = (_d = options.concurrency) != null ? _d : 4;
+    this.pathOptions = {
+      platform: options.platform,
+      realpath: options.realpath
+    };
+  }
+  clearCache() {
+    this.sessionCache.clear();
+  }
+  async getSessionsForNote(noteRelativePath, options = {}) {
+    if (!noteRelativePath || !noteRelativePath.trim()) {
+      return { status: "no-active-note" };
+    }
+    if (options.forceRefresh) {
+      this.sessionCache.clear();
+    }
+    let generation;
+    try {
+      const compatibility = await this.source.checkCompatibility();
+      generation = compatibility.generation;
+    } catch (error) {
+      return {
+        status: "unavailable",
+        reason: sessionListErrorMessage(error),
+        error
+      };
+    }
+    if (generation === "stable") {
+      return {
+        status: "unavailable",
+        reason: "Per-note edit attribution requires OpenCode v2.",
+        detail: "OpenCode v1 does not provide structured tool edit history."
+      };
+    }
+    const sessions = [];
+    const seenSessionIds = /* @__PURE__ */ new Set();
+    const seenCursors = /* @__PURE__ */ new Set();
+    let sessionListTruncated = false;
+    let cursor;
+    try {
+      while (sessions.length < this.maxSessions) {
+        const remaining = this.maxSessions - sessions.length;
+        const limit = Math.min(this.pageSize, remaining);
+        const page = await this.source.listV2SessionsPage({ cursor, limit });
+        let skippedInPage = false;
+        for (const session of page.sessions) {
+          if (seenSessionIds.has(session.id)) continue;
+          seenSessionIds.add(session.id);
+          if (!directoriesOverlap(this.vaultRoot, session.directory, this.pathOptions)) continue;
+          if (sessions.length >= this.maxSessions) {
+            skippedInPage = true;
+            break;
+          }
+          sessions.push(session);
+        }
+        if (skippedInPage) {
+          sessionListTruncated = true;
+          break;
+        }
+        cursor = page.nextCursor;
+        if (!cursor) break;
+        if (seenCursors.has(cursor)) {
+          sessionListTruncated = true;
+          break;
+        }
+        seenCursors.add(cursor);
+        if (sessions.length >= this.maxSessions) {
+          sessionListTruncated = true;
+          break;
+        }
+      }
+    } catch (error) {
+      return {
+        status: "unavailable",
+        reason: sessionListErrorMessage(error),
+        error
+      };
+    }
+    sessions.sort((a, b) => b.updated - a.updated || a.id.localeCompare(b.id));
+    const targetCanonicalPath = canonicalizeFilePath(noteRelativePath, this.vaultRoot, this.pathOptions);
+    const scanOutcomes = await mapWithConcurrency(sessions, this.concurrency, async (session) => {
+      return this.scanSession(session);
+    });
+    const entries = [];
+    let failedSessionCount = 0;
+    let truncatedMessageSessionCount = 0;
+    let firstScanError;
+    for (let i = 0; i < sessions.length; i += 1) {
+      const session = sessions[i];
+      const outcome = scanOutcomes[i];
+      if (outcome.status === "failed") {
+        failedSessionCount += 1;
+        if (firstScanError === void 0) firstScanError = outcome.error;
+        continue;
+      }
+      if (outcome.messagesTruncated) {
+        truncatedMessageSessionCount += 1;
+      }
+      const matchedEdits = outcome.editsByFile.get(targetCanonicalPath);
+      if (!matchedEdits || matchedEdits.length === 0) continue;
+      const latestEdit = matchedEdits[0];
+      const earliestEdit = matchedEdits[matchedEdits.length - 1];
+      const rollup = summarizeSessionEdits(matchedEdits);
+      entries.push({
+        session,
+        edits: matchedEdits,
+        latestEditAt: latestEdit.timestamp,
+        earliestEditAt: earliestEdit.timestamp,
+        totalAdditions: rollup.totalAdditions,
+        totalDeletions: rollup.totalDeletions,
+        summary: rollup.summary,
+        diffPreview: latestEdit.diffPreview,
+        diffTruncated: latestEdit.diffTruncated,
+        revertState: rollup.revertState,
+        latestMessageId: latestEdit.messageId,
+        latestToolCallId: latestEdit.toolCallId
+      });
+    }
+    if (sessions.length > 0 && failedSessionCount === sessions.length) {
+      return {
+        status: "unavailable",
+        reason: "Could not read OpenCode session history.",
+        detail: firstScanError instanceof Error ? firstScanError.message : void 0,
+        error: firstScanError
+      };
+    }
+    entries.sort((a, b) => b.latestEditAt - a.latestEditAt || b.session.updated - a.session.updated || a.session.id.localeCompare(b.session.id));
+    const incompleteReasons = [];
+    if (sessionListTruncated) {
+      incompleteReasons.push(`Scanned the ${this.maxSessions} most recent sessions; older sessions were not checked.`);
+    }
+    if (truncatedMessageSessionCount > 0) {
+      incompleteReasons.push(
+        truncatedMessageSessionCount === 1 ? "1 session exceeded the message history scan limit." : `${truncatedMessageSessionCount} sessions exceeded the message history scan limit.`
+      );
+    }
+    if (failedSessionCount > 0) {
+      incompleteReasons.push(
+        failedSessionCount === 1 ? "Could not read message history for 1 session." : `Could not read message history for ${failedSessionCount} sessions.`
+      );
+    }
+    return {
+      status: "ready",
+      notePath: noteRelativePath,
+      entries,
+      completeness: incompleteReasons.length > 0 ? "partial" : "complete",
+      incompleteReasons,
+      scannedSessions: sessions.length
+    };
+  }
+  async scanSession(session) {
+    const fingerprint = sessionFingerprint(session);
+    const cached = this.sessionCache.get(session.id);
+    if (cached && cached.fingerprint === fingerprint) {
+      return {
+        status: "ok",
+        editsByFile: cached.editsByFile,
+        messagesTruncated: cached.messagesTruncated
+      };
+    }
+    const messages = [];
+    const seenCursors = /* @__PURE__ */ new Set();
+    let cursor;
+    let pagesFetched = 0;
+    let messagesTruncated = false;
+    try {
+      while (pagesFetched < this.maxMessagePagesPerSession) {
+        const page = await this.source.listV2SessionMessagesPage(session.id, {
+          cursor,
+          limit: this.pageSize
+        });
+        messages.push(...page.messages);
+        pagesFetched += 1;
+        cursor = page.nextCursor;
+        if (!cursor) break;
+        if (seenCursors.has(cursor) || pagesFetched >= this.maxMessagePagesPerSession) {
+          messagesTruncated = true;
+          break;
+        }
+        seenCursors.add(cursor);
+      }
+    } catch (error) {
+      return { status: "failed", error };
+    }
+    const editsByFile = extractEditsFromSessionMessages(session, messages, {
+      ...this.pathOptions,
+      truncatedMessages: messagesTruncated
+    });
+    this.sessionCache.set(session.id, {
+      fingerprint,
+      editsByFile,
+      messagesTruncated
+    });
+    return { status: "ok", editsByFile, messagesTruncated };
+  }
+};
+
+// src/views/noteSessionsView.ts
+var moment3 = import_obsidian9.moment;
+var OPENCODE_NOTE_SESSIONS_VIEW_TYPE = "opencode-note-sessions";
+function formatEditTimestamp(timestamp) {
+  return moment3(timestamp).format("YYYY-MM-DD HH:mm");
+}
+function formatTimeRange(entry) {
+  const latest = formatEditTimestamp(entry.latestEditAt);
+  if (entry.edits.length <= 1) return latest;
+  const earliest = formatEditTimestamp(entry.earliestEditAt);
+  if (earliest === latest) {
+    return `${latest} \xB7 ${entry.edits.length} edits`;
+  }
+  return `${latest} \xB7 ${entry.edits.length} edits (since ${earliest})`;
+}
+function shortIdentifier(value, maxLength = 16) {
+  if (value.length <= maxLength) return value;
+  return `${value.slice(0, maxLength - 1)}\u2026`;
+}
+function formatContextReference(edit) {
+  const parts = [edit.toolName];
+  if (edit.messageId) {
+    parts.push(shortIdentifier(edit.messageId));
+  }
+  return parts.join(" \xB7 ");
+}
+function renderDiffPreview(container, preview, truncated) {
+  const block = container.createDiv({ cls: "opencode-note-session-diff" });
+  for (const line of preview.split("\n")) {
+    let lineClass = "opencode-note-session-diff-line";
+    if (line.startsWith("@@")) {
+      lineClass += " is-hunk";
+    } else if (line.startsWith("+")) {
+      lineClass += " is-added";
+    } else if (line.startsWith("-")) {
+      lineClass += " is-deleted";
+    } else {
+      lineClass += " is-context";
+    }
+    block.createDiv({ cls: lineClass, text: line });
+  }
+  if (truncated) {
+    block.createDiv({ cls: "opencode-note-session-diff-truncated", text: "Preview truncated" });
+  }
+}
+var OpencodeNoteSessionsView = class extends import_obsidian9.ItemView {
+  constructor(leaf, plugin) {
+    super(leaf);
+    this.plugin = plugin;
+    this.activeNotePath = null;
+    this.noteLabelEl = null;
+    this.bodyEl = null;
+    this.renderScope = null;
+    this.attributionIndex = null;
+    this.indexKey = "";
+    this.loadGeneration = 0;
+    this.lastResult = null;
+    this.closed = false;
+  }
+  getViewType() {
+    return OPENCODE_NOTE_SESSIONS_VIEW_TYPE;
+  }
+  getDisplayText() {
+    return "Note sessions";
+  }
+  getIcon() {
+    return "history";
+  }
+  getActiveNotePath() {
+    return this.activeNotePath;
+  }
+  getLastResult() {
+    return this.lastResult;
+  }
+  async onOpen() {
+    var _a;
+    this.closed = false;
+    const container = this.containerEl.children[1];
+    container.empty();
+    container.addClass("opencode-note-sessions-container");
+    const header = container.createDiv({ cls: "opencode-note-sessions-header" });
+    const titleGroup = header.createDiv({ cls: "opencode-note-sessions-title-group" });
+    titleGroup.createEl("h3", { text: "Note sessions" });
+    this.noteLabelEl = titleGroup.createDiv({ cls: "opencode-note-sessions-note-path" });
+    const actions = header.createDiv({ cls: "opencode-note-sessions-actions" });
+    const refreshBtn = actions.createEl("button", {
+      cls: "clickable-icon",
+      attr: {
+        type: "button",
+        "aria-label": "Refresh note sessions",
+        title: "Refresh note sessions"
+      }
+    });
+    (0, import_obsidian9.setIcon)(refreshBtn, "refresh-cw");
+    this.registerDomEvent(refreshBtn, "click", () => {
+      void this.refresh(true);
+    });
+    this.bodyEl = container.createDiv({ cls: "opencode-note-sessions-body" });
+    this.registerEvent(this.app.workspace.on("file-open", (file) => {
+      void this.syncActiveFile(file);
+    }));
+    this.registerEvent(this.app.workspace.on("active-leaf-change", () => {
+      void this.syncActiveFile(this.app.workspace.getActiveFile());
+    }));
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+      if (this.activeNotePath === oldPath && file instanceof import_obsidian9.TFile) {
+        this.activeNotePath = file.path;
+        this.updateHeaderNotePath(file.path);
+        void this.loadNoteSessions(file.path, false);
+      }
+    }));
+    const initialFile = this.app.workspace.getActiveFile();
+    this.activeNotePath = (_a = initialFile == null ? void 0 : initialFile.path) != null ? _a : null;
+    this.updateHeaderNotePath(this.activeNotePath);
+    await this.loadNoteSessions(this.activeNotePath, false);
+  }
+  async onClose() {
+    this.closed = true;
+    this.loadGeneration += 1;
+    this.resetRenderScope();
+    this.noteLabelEl = null;
+    this.bodyEl = null;
+  }
+  resetRenderScope() {
+    if (this.renderScope) {
+      this.removeChild(this.renderScope);
+      this.renderScope = null;
+    }
+    const scope = new import_obsidian9.Component();
+    this.renderScope = scope;
+    this.addChild(scope);
+    return scope;
+  }
+  async refresh(forceRefresh = true) {
+    var _a;
+    const activeFile = this.app.workspace.getActiveFile();
+    this.activeNotePath = (_a = activeFile == null ? void 0 : activeFile.path) != null ? _a : null;
+    this.updateHeaderNotePath(this.activeNotePath);
+    await this.loadNoteSessions(this.activeNotePath, forceRefresh);
+  }
+  notifyNoteActivity(filePath) {
+    if (this.closed || !this.activeNotePath) return;
+    if (filePath && filePath !== this.activeNotePath) return;
+    void this.loadNoteSessions(this.activeNotePath, true);
+  }
+  async syncActiveFile(file) {
+    var _a;
+    const nextPath = (_a = file == null ? void 0 : file.path) != null ? _a : null;
+    if (nextPath === this.activeNotePath) return;
+    this.activeNotePath = nextPath;
+    this.updateHeaderNotePath(nextPath);
+    await this.loadNoteSessions(nextPath, false);
+  }
+  updateHeaderNotePath(notePath) {
+    if (!this.noteLabelEl) return;
+    if (!notePath) {
+      this.noteLabelEl.setText("No active note");
+      this.noteLabelEl.removeAttribute("title");
+      return;
+    }
+    this.noteLabelEl.setText(notePath);
+    this.noteLabelEl.setAttribute("title", notePath);
+  }
+  getAttributionIndex() {
+    if (this.plugin.createNoteAttributionIndex) {
+      if (!this.attributionIndex) {
+        this.attributionIndex = this.plugin.createNoteAttributionIndex();
+      }
+      return this.attributionIndex;
+    }
+    const cwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
+    const nextKey = JSON.stringify({
+      path: this.plugin.settings.opencodePath || "opencode",
+      cwd,
+      vaultRoot: this.plugin.vaultRoot,
+      env: this.plugin.settings.environmentVariables
+    });
+    if (!this.attributionIndex || this.indexKey !== nextKey) {
+      this.indexKey = nextKey;
+      const client = new OpencodeClient(
+        this.plugin.settings.opencodePath || "opencode",
+        cwd,
+        this.plugin.settings.environmentVariables
+      );
+      this.attributionIndex = new NoteSessionAttributionIndex({
+        source: client,
+        vaultRoot: this.plugin.vaultRoot
+      });
+    }
+    return this.attributionIndex;
+  }
+  async loadNoteSessions(notePath, forceRefresh) {
+    if (this.closed || !this.bodyEl) return;
+    const generation = ++this.loadGeneration;
+    if (!notePath) {
+      const emptyResult = { status: "no-active-note" };
+      this.lastResult = emptyResult;
+      this.renderResult(emptyResult);
+      return;
+    }
+    this.bodyEl.empty();
+    this.bodyEl.createDiv({
+      cls: "opencode-loading",
+      text: "Scanning OpenCode sessions..."
+    });
+    const result = await this.getAttributionIndex().getSessionsForNote(notePath, { forceRefresh });
+    if (this.closed || generation !== this.loadGeneration) return;
+    this.lastResult = result;
+    this.renderResult(result);
+  }
+  renderResult(result) {
+    if (!this.bodyEl) return;
+    const scope = this.resetRenderScope();
+    this.bodyEl.empty();
+    if (result.status === "no-active-note") {
+      const state = this.bodyEl.createDiv({ cls: "opencode-note-sessions-state" });
+      state.createEl("h4", { text: "No active note" });
+      state.createEl("p", {
+        text: "Open a note to see which sessions changed it."
+      });
+      return;
+    }
+    if (result.status === "unavailable") {
+      const state = this.bodyEl.createDiv({ cls: "opencode-note-sessions-state is-unavailable" });
+      state.createEl("h4", { text: "Session history unavailable" });
+      state.createEl("p", { text: result.reason });
+      if (result.detail) {
+        state.createEl("p", { cls: "opencode-note-sessions-detail", text: result.detail });
+      }
+      const actions = state.createDiv({ cls: "opencode-note-sessions-state-actions" });
+      const retryBtn = actions.createEl("button", {
+        text: "Retry",
+        cls: "mod-cta",
+        attr: { type: "button" }
+      });
+      scope.registerDomEvent(retryBtn, "click", () => {
+        void this.refresh(true);
+      });
+      const settingsBtn = actions.createEl("button", {
+        text: "Open settings",
+        attr: { type: "button" }
+      });
+      scope.registerDomEvent(settingsBtn, "click", () => {
+        this.plugin.openSettings();
+      });
+      return;
+    }
+    if (result.completeness === "partial" && result.incompleteReasons.length > 0) {
+      const banner = this.bodyEl.createDiv({
+        cls: "opencode-note-sessions-notice is-partial",
+        attr: { role: "status" }
+      });
+      banner.createDiv({ cls: "opencode-note-sessions-notice-title", text: "Partial history" });
+      const list = banner.createEl("ul", { cls: "opencode-note-sessions-notice-list" });
+      for (const reason of result.incompleteReasons) {
+        list.createEl("li", { text: reason });
+      }
+    }
+    if (result.entries.length === 0) {
+      const state = this.bodyEl.createDiv({ cls: "opencode-note-sessions-state" });
+      state.createEl("h4", {
+        text: result.completeness === "partial" ? "No recorded edits found in scanned history" : "No recorded session edits"
+      });
+      state.createEl("p", {
+        text: result.completeness === "partial" ? "Some sessions could not be checked, so earlier edits to this note may be missing." : "Only successful OpenCode edits to this note are shown. Read-only sessions and manual edits are excluded."
+      });
+      return;
+    }
+    const listEl = this.bodyEl.createDiv({ cls: "opencode-note-sessions-list" });
+    for (const entry of result.entries) {
+      this.renderSessionCard(listEl, result.notePath, entry, scope);
+    }
+  }
+  renderSessionCard(container, notePath, entry, scope) {
+    const card = container.createDiv({
+      cls: [
+        "opencode-note-session-card",
+        entry.revertState === "all" ? "is-reverted" : ""
+      ].filter(Boolean)
+    });
+    const trigger = card.createEl("button", {
+      cls: "opencode-note-session-trigger",
+      attr: {
+        type: "button",
+        "aria-label": `Open session ${entry.session.title || "Untitled session"}`
+      }
+    });
+    scope.registerDomEvent(trigger, "click", () => {
+      const latestEdit = entry.edits[0];
+      void this.plugin.openSessionFromNoteHistory({
+        sessionId: entry.session.id,
+        directory: entry.session.directory,
+        filePath: notePath,
+        messageId: latestEdit.messageId,
+        toolCallId: latestEdit.toolCallId,
+        toolName: latestEdit.toolName,
+        timestamp: latestEdit.timestamp
+      });
+    });
+    const topRow = trigger.createDiv({ cls: "opencode-note-session-top" });
+    topRow.createSpan({
+      cls: "opencode-note-session-title",
+      text: entry.session.title || "Untitled session"
+    });
+    if (entry.revertState === "all") {
+      topRow.createSpan({
+        cls: "opencode-note-session-badge is-reverted",
+        text: "Reverted"
+      });
+    } else if (entry.revertState === "partial") {
+      topRow.createSpan({
+        cls: "opencode-note-session-badge is-reverted",
+        text: "Partially reverted"
+      });
+    }
+    trigger.createDiv({
+      cls: "opencode-note-session-meta",
+      text: formatTimeRange(entry)
+    });
+    const summaryRow = trigger.createDiv({ cls: "opencode-note-session-summary-row" });
+    summaryRow.createSpan({
+      cls: "opencode-note-session-summary",
+      text: entry.summary
+    });
+    summaryRow.createSpan({
+      cls: "opencode-note-session-context",
+      text: formatContextReference(entry.edits[0]),
+      attr: {
+        title: entry.edits[0].toolCallId ? `Message ${entry.edits[0].messageId} (${entry.edits[0].toolCallId})` : `Message ${entry.edits[0].messageId}`
+      }
+    });
+    if (entry.diffPreview) {
+      renderDiffPreview(card, entry.diffPreview, entry.diffTruncated);
+    }
+    if (entry.edits.length > 1) {
+      const toggleBtn = card.createEl("button", {
+        cls: "opencode-note-session-edits-toggle",
+        text: `Show all ${entry.edits.length} edits`,
+        attr: {
+          type: "button",
+          "aria-expanded": "false"
+        }
+      });
+      const editsList = card.createDiv({ cls: "opencode-note-session-edits-list is-collapsed" });
+      for (const edit of entry.edits) {
+        this.renderIndividualEditRow(editsList, notePath, entry, edit, scope);
+      }
+      scope.registerDomEvent(toggleBtn, "click", () => {
+        const expanded = toggleBtn.getAttribute("aria-expanded") === "true";
+        const nextExpanded = !expanded;
+        toggleBtn.setAttribute("aria-expanded", String(nextExpanded));
+        toggleBtn.setText(nextExpanded ? "Hide individual edits" : `Show all ${entry.edits.length} edits`);
+        editsList.toggleClass("is-collapsed", !nextExpanded);
+      });
+    }
+  }
+  renderIndividualEditRow(container, notePath, entry, edit, scope) {
+    const item = container.createDiv({
+      cls: [
+        "opencode-note-session-edit-item",
+        edit.reverted ? "is-reverted" : ""
+      ].filter(Boolean)
+    });
+    const rowBtn = item.createEl("button", {
+      cls: "opencode-note-session-edit-trigger",
+      attr: {
+        type: "button",
+        "aria-label": `Open session at ${formatEditTimestamp(edit.timestamp)} ${edit.summary}`
+      }
+    });
+    scope.registerDomEvent(rowBtn, "click", () => {
+      void this.plugin.openSessionFromNoteHistory({
+        sessionId: entry.session.id,
+        directory: entry.session.directory,
+        filePath: notePath,
+        messageId: edit.messageId,
+        toolCallId: edit.toolCallId,
+        toolName: edit.toolName,
+        timestamp: edit.timestamp
+      });
+    });
+    const header = rowBtn.createDiv({ cls: "opencode-note-session-edit-header" });
+    header.createSpan({
+      cls: "opencode-note-session-edit-time",
+      text: formatEditTimestamp(edit.timestamp)
+    });
+    header.createSpan({
+      cls: "opencode-note-session-edit-summary",
+      text: edit.summary
+    });
+    if (edit.reverted) {
+      header.createSpan({
+        cls: "opencode-note-session-badge is-reverted",
+        text: "Reverted"
+      });
+    }
+    rowBtn.createDiv({
+      cls: "opencode-note-session-context",
+      text: formatContextReference(edit),
+      attr: {
+        title: edit.toolCallId ? `Message ${edit.messageId} (${edit.toolCallId})` : `Message ${edit.messageId}`
+      }
+    });
+    if (edit.diffPreview) {
+      renderDiffPreview(item, edit.diffPreview, edit.diffTruncated);
+    }
+  }
+};
+
+// src/opencodeEditorSuggest.ts
+var import_obsidian10 = require("obsidian");
+var OpencodeEditorSuggest = class extends import_obsidian10.EditorSuggest {
   constructor(plugin) {
     super(plugin.app);
     this.plugin = plugin;
@@ -25942,7 +27255,7 @@ var SessionState = class {
 };
 
 // src/modules/viewCoordinator.ts
-var import_obsidian10 = require("obsidian");
+var import_obsidian11 = require("obsidian");
 var ViewCoordinator = class {
   constructor(workspace, config) {
     this.workspace = workspace;
@@ -26013,6 +27326,20 @@ var ViewCoordinator = class {
       if (rightLeaf) {
         leaf = rightLeaf;
         await leaf.setViewState({ type: this.config.conversationViewType, active: true });
+      }
+    }
+    if (leaf) await this.workspace.revealLeaf(leaf);
+    return leaf;
+  }
+  async activateNoteSessionsView() {
+    const viewType = this.config.noteSessionsViewType;
+    if (!viewType) return null;
+    let leaf = this.workspace.getLeavesOfType(viewType)[0];
+    if (!leaf) {
+      const rightLeaf = this.workspace.getRightLeaf(false);
+      if (rightLeaf) {
+        leaf = rightLeaf;
+        await leaf.setViewState({ type: viewType, active: true });
       }
     }
     if (leaf) await this.workspace.revealLeaf(leaf);
@@ -26097,14 +27424,14 @@ var ViewCoordinator = class {
   }
   async revealTerminal(leaf) {
     var _a, _b, _c;
-    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian10.View)) == null ? void 0 : _a.leaf;
+    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian11.View)) == null ? void 0 : _a.leaf;
     const document2 = this.workspace.containerEl.ownerDocument;
     const activeElement = document2.activeElement;
     await this.workspace.revealLeaf(leaf);
     if (!this.workspace.getLeavesOfType(this.config.terminalViewType).includes(leaf)) return;
     const container = leaf.view.containerEl;
     if (!container.isConnected || container.clientWidth === 0 || container.clientHeight === 0) return;
-    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian10.View)) == null ? void 0 : _b.leaf;
+    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian11.View)) == null ? void 0 : _b.leaf;
     if (currentLeaf !== activeLeaf && currentLeaf !== leaf) return;
     if (document2.activeElement !== activeElement && !container.contains(document2.activeElement)) return;
     this.workspace.setActiveLeaf(leaf, { focus: true });
@@ -26115,14 +27442,14 @@ var ViewCoordinator = class {
     var _a, _b, _c;
     const webViewType = this.config.webViewType;
     if (!webViewType) return;
-    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian10.View)) == null ? void 0 : _a.leaf;
+    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian11.View)) == null ? void 0 : _a.leaf;
     const document2 = this.workspace.containerEl.ownerDocument;
     const activeElement = document2.activeElement;
     await this.workspace.revealLeaf(leaf);
     if (!this.workspace.getLeavesOfType(webViewType).includes(leaf)) return;
     const container = leaf.view.containerEl;
     if (!container.isConnected || container.clientWidth === 0 || container.clientHeight === 0) return;
-    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian10.View)) == null ? void 0 : _b.leaf;
+    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian11.View)) == null ? void 0 : _b.leaf;
     if (currentLeaf !== activeLeaf && currentLeaf !== leaf) return;
     if (document2.activeElement !== activeElement && !container.contains(document2.activeElement)) return;
     this.workspace.setActiveLeaf(leaf, { focus: true });
@@ -26206,15 +27533,15 @@ var SynchronizedOutput = class {
 
 // src/modules/ptySession.ts
 var import_child_process2 = require("child_process");
-var import_obsidian11 = require("obsidian");
+var import_obsidian12 = require("obsidian");
 var fs9 = __toESM(require("fs"));
 var os8 = __toESM(require("os"));
-var path12 = __toESM(require("path"));
+var path13 = __toESM(require("path"));
 
 // src/pty/windowsNodePty.ts
 var fs8 = __toESM(require("node:fs"));
 var os7 = __toESM(require("node:os"));
-var path11 = __toESM(require("node:path"));
+var path12 = __toESM(require("node:path"));
 var import_node_zlib = require("node:zlib");
 
 // src/pty/windowsNodePtyX64.ts
@@ -26230,14 +27557,14 @@ function materializeWindowsNodePty(architecture) {
   if (existing) return existing;
   const archive = architecture === "arm64" ? WINDOWS_NODE_PTY_ARM64 : WINDOWS_NODE_PTY_X64;
   const files = JSON.parse((0, import_node_zlib.gunzipSync)(Buffer.from(archive, "base64")).toString("utf8"));
-  const directory = fs8.mkdtempSync(path11.join(os7.tmpdir(), "obsidian-opencode-node-pty-"));
+  const directory = fs8.mkdtempSync(path12.join(os7.tmpdir(), "obsidian-opencode-node-pty-"));
   for (const [relative4, contents] of Object.entries(files)) {
-    const target = path11.resolve(directory, relative4);
-    if (path11.relative(directory, target).startsWith("..") || path11.isAbsolute(relative4)) throw new Error("Invalid PTY asset path");
-    fs8.mkdirSync(path11.dirname(target), { recursive: true });
+    const target = path12.resolve(directory, relative4);
+    if (path12.relative(directory, target).startsWith("..") || path12.isAbsolute(relative4)) throw new Error("Invalid PTY asset path");
+    fs8.mkdirSync(path12.dirname(target), { recursive: true });
     fs8.writeFileSync(target, Buffer.from(contents, "base64"), { flag: "wx", mode: 384 });
   }
-  const entry = path11.join(directory, "lib", "index.js");
+  const entry = path12.join(directory, "lib", "index.js");
   materialized.set(architecture, entry);
   return entry;
 }
@@ -26430,8 +27757,8 @@ process.on("SIGTERM", () => {
 var materializedWindowsPtyJobHost = null;
 function materializeWindowsPtyJobHost() {
   if (materializedWindowsPtyJobHost) return materializedWindowsPtyJobHost;
-  const directory = fs9.mkdtempSync(path12.join(os8.tmpdir(), "obsidian-opencode-job-"));
-  const executable = path12.join(directory, "windows-pty-job-host.exe");
+  const directory = fs9.mkdtempSync(path13.join(os8.tmpdir(), "obsidian-opencode-job-"));
+  const executable = path13.join(directory, "windows-pty-job-host.exe");
   fs9.writeFileSync(executable, Buffer.from(WINDOWS_PTY_JOB_HOST_BASE64, "base64"), { flag: "wx", mode: 448 });
   materializedWindowsPtyJobHost = executable;
   return executable;
@@ -26621,7 +27948,7 @@ Unable to start the OpenCode Windows PTY: ${message}\r
     (_h = ptyProcess.stdout) == null ? void 0 : _h.on("data", (chunk) => {
       const str = chunk.toString();
       if (str.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
-        new import_obsidian11.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
+        new import_obsidian12.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
       }
       const output = this.backend === 1 /* WindowsConPty */ ? stripWindowsConPtyProbeArtifact(str) : chunk;
       if (output.length > 0) synchronizedOutput.push(typeof output === "string" ? Buffer.from(output) : output);
@@ -26645,7 +27972,7 @@ Unable to start the OpenCode Windows PTY: ${message}\r
         terminal.write(chunk);
       }
       if (str.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
-        new import_obsidian11.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
+        new import_obsidian12.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
       }
     });
     ptyProcess.on("exit", (code, signal) => {
@@ -26789,8 +28116,8 @@ var PtySessionRegistry = class {
 };
 
 // src/modules/opencodeStatus.ts
-var import_node_fs4 = require("node:fs");
-var path13 = __toESM(require("node:path"));
+var import_node_fs5 = require("node:fs");
+var path14 = __toESM(require("node:path"));
 var OpencodeActivitySource = class {
   constructor(client, scopeDirectory) {
     this.client = client;
@@ -26805,7 +28132,7 @@ var OpencodeActivitySource = class {
       this.client.listActiveSessions(),
       (_c = (_b = (_a = this.client).listRecentlyUpdatedSessions) == null ? void 0 : _b.call(_a)) != null ? _c : Promise.resolve([])
     ]);
-    const inScope = (session) => !this.scopeDirectory || directoriesOverlap(this.scopeDirectory, session.directory);
+    const inScope = (session) => !this.scopeDirectory || directoriesOverlap2(this.scopeDirectory, session.directory);
     const activeSessions = activeResult.filter(inScope);
     const recentlyUpdated = recentResult.filter(inScope);
     const nextActive = /* @__PURE__ */ new Map();
@@ -26868,19 +28195,19 @@ var OpencodeActivitySource = class {
     }
   }
 };
-function directoriesOverlap(left, right) {
+function directoriesOverlap2(left, right) {
   return isSameOrInside(left, right) || isSameOrInside(right, left);
 }
 function canonicalPath(value) {
   try {
-    return import_node_fs4.realpathSync.native(value);
+    return import_node_fs5.realpathSync.native(value);
   } catch (e) {
-    return path13.resolve(value);
+    return path14.resolve(value);
   }
 }
 function isSameOrInside(parent, candidate) {
-  const relative4 = path13.relative(canonicalPath(parent), canonicalPath(candidate));
-  return relative4 === "" || !relative4.startsWith(`..${path13.sep}`) && relative4 !== ".." && !path13.isAbsolute(relative4);
+  const relative4 = path14.relative(canonicalPath(parent), canonicalPath(candidate));
+  return relative4 === "" || !relative4.startsWith(`..${path14.sep}`) && relative4 !== ".." && !path14.isAbsolute(relative4);
 }
 var OpencodeStatusTracker = class {
   constructor() {
@@ -26889,7 +28216,7 @@ var OpencodeStatusTracker = class {
   }
   get status() {
     if (this.activeFile && this.sessions.some((session) => session.files.some((file) => {
-      const absoluteFile = path13.isAbsolute(file) ? path13.normalize(file) : path13.resolve(session.directory, file);
+      const absoluteFile = path14.isAbsolute(file) ? path14.normalize(file) : path14.resolve(session.directory, file);
       return canonicalPath(absoluteFile) === canonicalPath(this.activeFile);
     }))) {
       return { kind: "touched", tooltip: "OpenCode changed this note" };
@@ -27035,7 +28362,7 @@ function installCanvasFontTrim(target = defaultCanvasFontTarget()) {
 }
 
 // src/main.ts
-var OpencodePlugin = class extends import_obsidian12.Plugin {
+var OpencodePlugin = class extends import_obsidian13.Plugin {
   constructor() {
     super(...arguments);
     this.vaultRoot = "";
@@ -27045,9 +28372,12 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
     this.statusSource = null;
     this.statusButton = null;
     this.statusBadge = null;
+    this.noteHistoryButton = null;
+    this.lastRenderedStatusKind = "idle";
     this.statusRefreshPending = false;
     this.unloading = false;
     this.restoreCanvasFontTrim = null;
+    this.lastOpenedEditContext = null;
   }
   get pendingPrompt() {
     return this.sessionState.pendingPrompt;
@@ -27072,7 +28402,8 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
     this.viewCoordinator = new ViewCoordinator(this.app.workspace, {
       terminalViewType: OPENCODE_TERMINAL_VIEW_TYPE,
       conversationViewType: OPENCODE_CONVERSATION_VIEW_TYPE,
-      webViewType: OPENCODE_WEB_VIEW_TYPE
+      webViewType: OPENCODE_WEB_VIEW_TYPE,
+      noteSessionsViewType: OPENCODE_NOTE_SESSIONS_VIEW_TYPE
     });
     this.sessionSwitcher = new SessionSwitcher({
       terminalViewType: OPENCODE_TERMINAL_VIEW_TYPE,
@@ -27106,11 +28437,11 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
         }
       },
       notice: (message) => {
-        new import_obsidian12.Notice(message);
+        new import_obsidian13.Notice(message);
       }
     });
     const freshInstall = await this.loadSettings();
-    if (this.app.vault.adapter instanceof import_obsidian12.FileSystemAdapter) {
+    if (this.app.vault.adapter instanceof import_obsidian13.FileSystemAdapter) {
       this.vaultRoot = this.app.vault.adapter.getBasePath();
     } else {
       this.vaultRoot = "/";
@@ -27135,6 +28466,10 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
       OPENCODE_CONVERSATION_VIEW_TYPE,
       (leaf) => new OpencodeConversationView(leaf, this)
     );
+    this.registerView(
+      OPENCODE_NOTE_SESSIONS_VIEW_TYPE,
+      (leaf) => new OpencodeNoteSessionsView(leaf, this)
+    );
     this.registerEvent(this.app.workspace.on("active-leaf-change", (leaf) => {
       if (!leaf) return;
       const type = leaf.view.getViewType();
@@ -27144,7 +28479,7 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
         this.viewCoordinator.noteSurfaceFocused("web");
       }
     }));
-    (0, import_obsidian12.addIcon)(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
+    (0, import_obsidian13.addIcon)(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
     this.addRibbonIcon(OPENCODE_ICON_ID, "Opencode terminal", (_evt) => {
       void this.activatePreferredView();
     });
@@ -27189,6 +28524,13 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
       name: "Open conversations",
       callback: () => {
         void this.activateConversationView();
+      }
+    });
+    this.addCommand({
+      id: "open-note-sessions",
+      name: "Show sessions that changed this note",
+      callback: () => {
+        void this.activateNoteSessionsView();
       }
     });
     this.addCommand({
@@ -27255,7 +28597,7 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
       },
       revealTerminal: () => this.activateTerminalView(),
       notice: (message) => {
-        new import_obsidian12.Notice(message);
+        new import_obsidian13.Notice(message);
       },
       isWebTargetPreferred: () => this.isWebTargetPreferredForSharedCommand(),
       revealWeb: () => this.activateWebView(),
@@ -27277,7 +28619,7 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
       const modal = new ReleaseNotesModal(this.app, message, () => {
         if (this.unloading) return;
         this.settings.previousRelease = version2;
-        void this.saveSettings().catch(() => new import_obsidian12.Notice("Could not save the release notes preference."));
+        void this.saveSettings().catch(() => new import_obsidian13.Notice("Could not save the release notes preference."));
       });
       this.register(() => modal.close());
       modal.open();
@@ -27320,7 +28662,7 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
     });
   }
   setupStatusBar() {
-    if (!import_obsidian12.Platform.isDesktopApp) return;
+    if (!import_obsidian13.Platform.isDesktopApp) return;
     const item = this.addStatusBarItem();
     item.addClass("opencode-status-bar-item");
     this.statusButton = item.createEl("button", {
@@ -27328,13 +28670,29 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
       attr: { type: "button" }
     });
     const icon = this.statusButton.createSpan({ cls: "opencode-status-icon", attr: { "aria-hidden": "true" } });
-    (0, import_obsidian12.setIcon)(icon, "terminal");
+    (0, import_obsidian13.setIcon)(icon, "terminal");
     this.statusBadge = this.statusButton.createSpan({
       cls: "opencode-status-badge",
       attr: { "aria-hidden": "true" }
     });
     this.registerDomEvent(this.statusButton, "click", () => {
       void this.activateMostRecentOrPreferredView();
+    });
+    this.noteHistoryButton = item.createEl("button", {
+      cls: ["opencode-note-history-button", "clickable-icon"],
+      attr: {
+        type: "button",
+        "aria-label": "Sessions that changed this note",
+        title: "Sessions that changed this note"
+      }
+    });
+    const historyIcon = this.noteHistoryButton.createSpan({
+      cls: "opencode-status-icon",
+      attr: { "aria-hidden": "true" }
+    });
+    (0, import_obsidian13.setIcon)(historyIcon, "history");
+    this.registerDomEvent(this.noteHistoryButton, "click", () => {
+      void this.activateNoteSessionsView();
     });
     this.statusTracker = new OpencodeStatusTracker();
     this.updateStatusActiveFile(this.app.workspace.getActiveFile());
@@ -27374,16 +28732,28 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
   }
   updateStatusActiveFile(file) {
     if (!this.statusTracker) return;
-    this.statusTracker.updateActiveFile(file ? path14.join(this.vaultRoot, file.path) : null);
+    this.statusTracker.updateActiveFile(file ? path15.join(this.vaultRoot, file.path) : null);
     this.renderStatus(this.statusTracker.status);
   }
   renderStatus(status) {
+    var _a, _b, _c;
     if (!this.statusButton || !this.statusBadge) return;
+    const previousKind = this.lastRenderedStatusKind;
+    this.lastRenderedStatusKind = status.kind;
     this.statusButton.removeClass("is-idle", "is-running", "is-touched");
     this.statusButton.addClass(`is-${status.kind}`);
     this.statusButton.setAttribute("aria-label", status.tooltip);
     this.statusButton.setAttribute("title", status.tooltip);
     this.statusBadge.setText(status.kind === "touched" ? "!" : "");
+    (_a = this.noteHistoryButton) == null ? void 0 : _a.toggleClass("is-touched", status.kind === "touched");
+    if (status.kind === "touched" && previousKind !== "touched") {
+      const activePath = (_c = (_b = this.app.workspace.getActiveFile()) == null ? void 0 : _b.path) != null ? _c : null;
+      for (const leaf of this.app.workspace.getLeavesOfType(OPENCODE_NOTE_SESSIONS_VIEW_TYPE)) {
+        if (leaf.view instanceof OpencodeNoteSessionsView) {
+          leaf.view.notifyNoteActivity(activePath);
+        }
+      }
+    }
   }
   async activateTerminalView() {
     await this.viewCoordinator.activateTerminalView();
@@ -27425,6 +28795,34 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
   }
   async activateConversationView() {
     await this.viewCoordinator.activateConversationView();
+  }
+  async activateNoteSessionsView() {
+    await this.viewCoordinator.activateNoteSessionsView();
+  }
+  async openSessionFromNoteHistory(context) {
+    this.lastOpenedEditContext = context;
+    const preferredSurface = this.viewCoordinator.getPreferredSurface(this.settings.defaultView);
+    let openedInWeb = false;
+    if (preferredSurface === "web") {
+      const hasWebLeaf = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE).length > 0;
+      if (hasWebLeaf) {
+        await this.openWebWithSession(context.sessionId, context.directory);
+        openedInWeb = true;
+      } else {
+        const discovery = await discoverOpencodeService({
+          configuredEnvironment: this.settings.environmentVariables
+        });
+        if (discovery.status === "ready") {
+          await this.openWebWithSession(context.sessionId, context.directory);
+          openedInWeb = true;
+        }
+      }
+    }
+    if (!openedInWeb) {
+      await this.openTerminalWithSession(context.sessionId, context.directory);
+    }
+    const targetRef = context.messageId ? `${context.toolName} \xB7 ${context.messageId}` : context.toolName;
+    new import_obsidian13.Notice(`Opened session (${targetRef}).`);
   }
   async toggleTerminalSidebar() {
     await this.viewCoordinator.toggleTerminalSidebar(
@@ -27497,7 +28895,7 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
       session,
       (url) => navigator.clipboard.writeText(url),
       (message) => {
-        new import_obsidian12.Notice(message);
+        new import_obsidian13.Notice(message);
       }
     );
   }
@@ -27522,7 +28920,7 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
       }
     }
     if (!session) {
-      new import_obsidian12.Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI, or select it in conversations and use copy session link.");
+      new import_obsidian13.Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI, or select it in conversations and use copy session link.");
       return;
     }
     await this.copySessionLink(session);
@@ -27530,7 +28928,7 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
   async openSessionLink(params) {
     try {
       const session = parseSessionParams(params, this.app.vault.getName());
-      const directory = await import_node_fs5.promises.stat(session.directory).catch(() => null);
+      const directory = await import_node_fs6.promises.stat(session.directory).catch(() => null);
       if (!(directory == null ? void 0 : directory.isDirectory())) throw new Error("The session's working directory is unavailable on this machine.");
       const client = new OpencodeClient(this.settings.opencodePath, session.directory, this.settings.environmentVariables);
       const compatibility = await client.checkCompatibility();
@@ -27547,7 +28945,7 @@ var OpencodePlugin = class extends import_obsidian12.Plugin {
       }
       await this.openTerminalWithSession(session.id, session.directory);
     } catch (error) {
-      new import_obsidian12.Notice(`Unable to open session link: ${error instanceof Error ? error.message : "session unavailable"}`);
+      new import_obsidian13.Notice(`Unable to open session link: ${error instanceof Error ? error.message : "session unavailable"}`);
     }
   }
   findSwitchTargetLeaf() {

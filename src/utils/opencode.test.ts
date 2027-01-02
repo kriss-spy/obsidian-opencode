@@ -903,3 +903,99 @@ describe('OpencodeClient deleteSession', () => {
 		expect(execFile).not.toHaveBeenCalled();
 	});
 });
+
+describe('OpencodeClient v2 pagination and revert metadata', () => {
+	const mockExecFile = vi.mocked(execFile);
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.mocked(fs.accessSync).mockImplementation(() => { throw new Error('not found'); });
+		vi.mocked(fs.existsSync).mockReturnValue(false);
+	});
+
+	it('parses session revert metadata and paginates v2 sessions without combining cursor with order', async () => {
+		vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+		const responses = [
+			{
+				data: [{
+					id: 'ses_rev',
+					title: 'Reverted work',
+					projectID: 'proj_1',
+					location: { directory: '/vault' },
+					time: { created: 100, updated: 200 },
+					revert: { messageID: 'msg_2', partID: 'part_3', files: [{ file: 'Notes/plan.md' }] },
+				}],
+				cursor: { next: 'cursor_2' },
+			},
+			{
+				data: [],
+				cursor: { next: null },
+			},
+		];
+		mockExecFile.mockImplementation((_cmd, _args, _opts, callback) => {
+			(callback as unknown as (error: null, stdout: string, stderr: string) => void)(
+				null,
+				JSON.stringify(responses.shift()),
+				'',
+			);
+			return {} as unknown as ChildProcess;
+		});
+
+		const client = new OpencodeClient('opencode', '/vault');
+		const first = await client.listV2SessionsPage({ limit: 10 });
+		expect(first.nextCursor).toBe('cursor_2');
+		expect(first.sessions).toEqual([{
+			id: 'ses_rev',
+			title: 'Reverted work',
+			projectId: 'proj_1',
+			directory: '/vault',
+			created: 100,
+			updated: 200,
+			revert: { messageID: 'msg_2', partID: 'part_3', files: ['Notes/plan.md'] },
+		}]);
+
+		const second = await client.listV2SessionsPage({ cursor: first.nextCursor, limit: 10 });
+		expect(second).toEqual({ sessions: [], nextCursor: undefined });
+		expect(mockExecFile.mock.calls.map((call) => call[1])).toEqual([
+			['api', 'get', '/api/session?directory=%2Fvault&roots=true&limit=10&order=desc'],
+			['api', 'get', '/api/session?directory=%2Fvault&roots=true&limit=10&cursor=cursor_2'],
+		]);
+	});
+
+	it('reads paginated v2 session messages and rejects invalid session IDs', async () => {
+		vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+		mockExecFile.mockImplementation((_cmd, _args, _opts, callback) => {
+			(callback as unknown as (error: null, stdout: string, stderr: string) => void)(
+				null,
+				JSON.stringify({
+					data: [{
+						id: 'msg_1',
+						type: 'assistant',
+						time: { created: 10, completed: 20 },
+						content: [{ type: 'tool', id: 'call_1', name: 'edit', state: { status: 'completed' } }],
+					}],
+					cursor: { next: 'next_msg' },
+				}),
+				'',
+			);
+			return {} as unknown as ChildProcess;
+		});
+
+		const client = new OpencodeClient('opencode', '/vault');
+		await expect(client.listV2SessionMessagesPage('bad id')).rejects.toThrow('Invalid session ID');
+		const page = await client.listV2SessionMessagesPage('ses_1', { limit: 25 });
+		expect(page.nextCursor).toBe('next_msg');
+		expect(page.messages).toHaveLength(1);
+		expect(page.messages[0]).toMatchObject({
+			id: 'msg_1',
+			type: 'assistant',
+			time: { created: 10, completed: 20 },
+		});
+		expect(mockExecFile).toHaveBeenCalledWith(
+			'opencode',
+			['api', 'get', '/api/session/ses_1/message?limit=25&order=desc'],
+			expect.any(Object),
+			expect.any(Function),
+		);
+	});
+});

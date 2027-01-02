@@ -347,4 +347,23 @@ describe('ViewCoordinator', () => {
 		expect(workspace.revealLeaf).toHaveBeenCalledWith(created);
 	});
 
+	it('activates and reuses the note sessions panel in the right sidebar', async () => {
+		const workspace = createMockWorkspace();
+		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
+			terminalViewType: 'opencode-terminal',
+			conversationViewType: 'opencode-conversations',
+			noteSessionsViewType: 'opencode-note-sessions',
+		});
+
+		const created = await coordinator.activateNoteSessionsView();
+		expect(workspace.getRightLeaf).toHaveBeenCalledWith(false);
+		expect((created as unknown as MockLeaf).type).toBe('opencode-note-sessions');
+		expect(workspace.revealLeaf).toHaveBeenCalledWith(created);
+
+		workspace.getRightLeaf.mockClear();
+		const reused = await coordinator.activateNoteSessionsView();
+		expect(workspace.getRightLeaf).not.toHaveBeenCalled();
+		expect(reused).toBe(created);
+	});
+
 });
