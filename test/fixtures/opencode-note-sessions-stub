@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+
+// V2-shaped fixture for issue #76 note-sessions attribution e2e tests.
+const args = process.argv.slice(2);
+if (args[0] === "--help") {
+	console.log("DESCRIPTION\n  OpenCode command line interface");
+	process.exit(0);
+}
+
+// Terminal launch mode (when clicking a session entry to restore in terminal)
+if (args[0] !== "api") {
+	console.log(`ARGS:${JSON.stringify(args)}`);
+	process.stdin.resume();
+	process.stdin.on("data", () => {});
+	return;
+}
+
+const cwd = process.cwd();
+const sessions = [
+	{
+		id: "ses_newer",
+		title: "Polish Smoke note",
+		projectID: "fixture-project",
+		location: { directory: cwd },
+		time: { created: 1700000200000, updated: 1700000250000 },
+	},
+	{
+		id: "ses_reverted",
+		title: "Reverted Smoke draft",
+		projectID: "fixture-project",
+		location: { directory: cwd },
+		time: { created: 1700000100000, updated: 1700000150000 },
+		revert: { messageID: "msg_rev_edit" },
+	},
+	{
+		id: "ses_readonly",
+		title: "Read-only review",
+		projectID: "fixture-project",
+		location: { directory: cwd },
+		time: { created: 1700000300000, updated: 1700000350000 },
+	},
+];
+
+const messagesBySession = {
+	ses_newer: [
+		{
+			id: "msg_newer_edit",
+			type: "assistant",
+			time: { created: 1700000240000, completed: 1700000245000 },
+			content: [{
+				type: "tool",
+				id: "call_newer_edit",
+				name: "edit",
+				state: {
+					status: "completed",
+					metadata: {
+						files: [{
+							file: "Smoke.md",
+							status: "modified",
+							additions: 2,
+							deletions: 1,
+							patch: "@@ -1,2 +1,3 @@\n # Smoke\n-Old line\n+Updated line\n+Added line",
+						}],
+					},
+				},
+			}],
+		},
+	],
+	ses_reverted: [
+		{
+			id: "msg_rev_edit",
+			type: "assistant",
+			time: { created: 1700000140000, completed: 1700000145000 },
+			content: [{
+				type: "tool",
+				id: "call_rev_edit",
+				name: "edit",
+				state: {
+					status: "completed",
+					metadata: {
+						files: [{
+							file: "Smoke.md",
+							status: "modified",
+							additions: 1,
+							deletions: 0,
+							patch: "@@ -1,1 +1,2 @@\n+Reverted line",
+						}],
+					},
+				},
+			}],
+		},
+	],
+	ses_readonly: [
+		{
+			id: "msg_ro_1",
+			type: "assistant",
+			time: { created: 1700000340000, completed: 1700000345000 },
+			content: [
+				{ type: "text", text: "Smoke.md looks fine." },
+				{
+					type: "tool",
+					id: "call_ro",
+					name: "read",
+					state: { status: "completed", input: { path: "Smoke.md" } },
+				},
+				{
+					type: "tool",
+					id: "call_failed",
+					name: "edit",
+					state: {
+						status: "error",
+						metadata: { files: [{ file: "Smoke.md", status: "modified", additions: 1, deletions: 0 }] },
+					},
+				},
+			],
+		},
+	],
+};
+
+const query = args[2] || "";
+if (query === "/api/session/active") {
+	console.log(JSON.stringify({ data: {} }));
+	process.exit(0);
+}
+if (query.startsWith("/api/session?")) {
+	console.log(JSON.stringify({ data: sessions, cursor: {} }));
+	process.exit(0);
+}
+const msgMatch = query.match(/^\/api\/session\/([^/]+)\/message\?/);
+if (msgMatch) {
+	const id = msgMatch[1];
+	console.log(JSON.stringify({ data: messagesBySession[id] || [], cursor: {} }));
+	process.exit(0);
+}
+const sesMatch = query.match(/^\/api\/session\/([^/?]+)$/);
+if (sesMatch) {
+	const found = sessions.find((s) => s.id === sesMatch[1]);
+	if (found) {
+		console.log(JSON.stringify({ data: found }));
+		process.exit(0);
+	}
+}
+console.error(`Unexpected note-sessions fixture command: ${JSON.stringify(args)}`);
+process.exit(1);

@@ -7,6 +7,7 @@ export interface ViewCoordinatorConfig {
 	terminalViewType: string;
 	conversationViewType: string;
 	webViewType?: string;
+	noteSessionsViewType?: string;
 }
 
 interface TerminalFocusView {
@@ -97,6 +98,21 @@ export class ViewCoordinator {
 			if (rightLeaf) {
 				leaf = rightLeaf;
 				await leaf.setViewState({ type: this.config.conversationViewType, active: true });
+			}
+		}
+		if (leaf) await this.workspace.revealLeaf(leaf);
+		return leaf;
+	}
+
+	async activateNoteSessionsView(): Promise<WorkspaceLeaf | null> {
+		const viewType = this.config.noteSessionsViewType;
+		if (!viewType) return null;
+		let leaf = this.workspace.getLeavesOfType(viewType)[0];
+		if (!leaf) {
+			const rightLeaf = this.workspace.getRightLeaf(false);
+			if (rightLeaf) {
+				leaf = rightLeaf;
+				await leaf.setViewState({ type: viewType, active: true });
 			}
 		}
 		if (leaf) await this.workspace.revealLeaf(leaf);

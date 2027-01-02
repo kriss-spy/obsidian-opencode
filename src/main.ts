@@ -7,6 +7,11 @@ import { OpencodeSettingTab } from "./settingsTab";
 import { OpencodeTerminalView, OPENCODE_TERMINAL_VIEW_TYPE } from "./views/opencodeTerminalView";
 import { OpencodeConversationView, OPENCODE_CONVERSATION_VIEW_TYPE } from "./views/conversationView";
 import { OpencodeWebView, OPENCODE_WEB_VIEW_TYPE } from "./views/opencodeWebView";
+import {
+	OpencodeNoteSessionsView,
+	OPENCODE_NOTE_SESSIONS_VIEW_TYPE,
+	SessionEditNavigationContext,
+} from "./views/noteSessionsView";
 import { OpencodeEditorSuggest } from "./opencodeEditorSuggest";
 import { SessionState } from "./modules/sessionState";
 import { ViewCoordinator } from "./modules/viewCoordinator";
@@ -37,9 +42,12 @@ export default class OpencodePlugin extends Plugin {
 	private statusSource: OpencodeActivitySource | null = null;
 	private statusButton: HTMLButtonElement | null = null;
 	private statusBadge: HTMLSpanElement | null = null;
+	private noteHistoryButton: HTMLButtonElement | null = null;
+	private lastRenderedStatusKind: OpencodeStatus["kind"] = "idle";
 	private statusRefreshPending = false;
 	private unloading = false;
 	private restoreCanvasFontTrim: (() => void) | null = null;
+	lastOpenedEditContext: SessionEditNavigationContext | null = null;
 
 	get pendingPrompt(): string | null {
 		return this.sessionState.pendingPrompt;
@@ -71,6 +79,7 @@ export default class OpencodePlugin extends Plugin {
 			terminalViewType: OPENCODE_TERMINAL_VIEW_TYPE,
 			conversationViewType: OPENCODE_CONVERSATION_VIEW_TYPE,
 			webViewType: OPENCODE_WEB_VIEW_TYPE,
+			noteSessionsViewType: OPENCODE_NOTE_SESSIONS_VIEW_TYPE,
 		});
 		this.sessionSwitcher = new SessionSwitcher({
 			terminalViewType: OPENCODE_TERMINAL_VIEW_TYPE,
@@ -140,6 +149,11 @@ export default class OpencodePlugin extends Plugin {
 			(leaf) => new OpencodeConversationView(leaf, this)
 		);
 
+		this.registerView(
+			OPENCODE_NOTE_SESSIONS_VIEW_TYPE,
+			(leaf) => new OpencodeNoteSessionsView(leaf, this)
+		);
+
 		this.registerEvent(this.app.workspace.on("active-leaf-change", (leaf) => {
 			if (!leaf) return;
 			const type = leaf.view.getViewType();
@@ -194,6 +208,12 @@ export default class OpencodePlugin extends Plugin {
 			id: "open-conversations",
 			name: "Open conversations",
 			callback: () => { void this.activateConversationView(); },
+		});
+
+		this.addCommand({
+			id: "open-note-sessions",
+			name: "Show sessions that changed this note",
+			callback: () => { void this.activateNoteSessionsView(); },
 		});
 
 		this.addCommand({
@@ -348,6 +368,23 @@ export default class OpencodePlugin extends Plugin {
 		});
 		this.registerDomEvent(this.statusButton, "click", () => { void this.activateMostRecentOrPreferredView(); });
 
+		this.noteHistoryButton = item.createEl("button", {
+			cls: ["opencode-note-history-button", "clickable-icon"],
+			attr: {
+				type: "button",
+				"aria-label": "Sessions that changed this note",
+				title: "Sessions that changed this note",
+			},
+		});
+		const historyIcon = this.noteHistoryButton.createSpan({
+			cls: "opencode-status-icon",
+			attr: { "aria-hidden": "true" },
+		});
+		setIcon(historyIcon, "history");
+		this.registerDomEvent(this.noteHistoryButton, "click", () => {
+			void this.activateNoteSessionsView();
+		});
+
 		this.statusTracker = new OpencodeStatusTracker();
 		this.updateStatusActiveFile(this.app.workspace.getActiveFile());
 		this.registerEvent(this.app.workspace.on("file-open", (file) => this.updateStatusActiveFile(file)));
@@ -394,11 +431,22 @@ export default class OpencodePlugin extends Plugin {
 
 	private renderStatus(status: OpencodeStatus): void {
 		if (!this.statusButton || !this.statusBadge) return;
+		const previousKind = this.lastRenderedStatusKind;
+		this.lastRenderedStatusKind = status.kind;
 		this.statusButton.removeClass("is-idle", "is-running", "is-touched");
 		this.statusButton.addClass(`is-${status.kind}`);
 		this.statusButton.setAttribute("aria-label", status.tooltip);
 		this.statusButton.setAttribute("title", status.tooltip);
 		this.statusBadge.setText(status.kind === "touched" ? "!" : "");
+		this.noteHistoryButton?.toggleClass("is-touched", status.kind === "touched");
+		if (status.kind === "touched" && previousKind !== "touched") {
+			const activePath = this.app.workspace.getActiveFile()?.path ?? null;
+			for (const leaf of this.app.workspace.getLeavesOfType(OPENCODE_NOTE_SESSIONS_VIEW_TYPE)) {
+				if (leaf.view instanceof OpencodeNoteSessionsView) {
+					leaf.view.notifyNoteActivity(activePath);
+				}
+			}
+		}
 	}
 
 	async activateTerminalView() {
@@ -446,6 +494,38 @@ export default class OpencodePlugin extends Plugin {
 
 	async activateConversationView() {
 		await this.viewCoordinator.activateConversationView();
+	}
+
+	async activateNoteSessionsView() {
+		await this.viewCoordinator.activateNoteSessionsView();
+	}
+
+	async openSessionFromNoteHistory(context: SessionEditNavigationContext): Promise<void> {
+		this.lastOpenedEditContext = context;
+		const preferredSurface = this.viewCoordinator.getPreferredSurface(this.settings.defaultView);
+		let openedInWeb = false;
+		if (preferredSurface === "web") {
+			const hasWebLeaf = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE).length > 0;
+			if (hasWebLeaf) {
+				await this.openWebWithSession(context.sessionId, context.directory);
+				openedInWeb = true;
+			} else {
+				const discovery = await discoverOpencodeService({
+					configuredEnvironment: this.settings.environmentVariables,
+				});
+				if (discovery.status === "ready") {
+					await this.openWebWithSession(context.sessionId, context.directory);
+					openedInWeb = true;
+				}
+			}
+		}
+		if (!openedInWeb) {
+			await this.openTerminalWithSession(context.sessionId, context.directory);
+		}
+		const targetRef = context.messageId
+			? `${context.toolName} · ${context.messageId}`
+			: context.toolName;
+		new Notice(`Opened session (${targetRef}).`);
 	}
 
 	async toggleTerminalSidebar() {
