@@ -7,7 +7,7 @@ describe("OpenCode ribbon icon", function () {
 		const ribbon = browser.$('.side-dock-ribbon-action[aria-label="Opencode terminal"]');
 		await expect(ribbon).toExist();
 		await expect(ribbon.$("svg")).toExist();
-		await expect(browser.$('.side-dock-ribbon-action[aria-label="Opencode conversations"] svg')).toExist();
+		await expect(browser.$('.side-dock-ribbon-action[aria-label="Opencode conversations"]')).not.toExist();
 
 		const originalTheme = await browser.execute(() => ({
 			light: document.body.classList.contains("theme-light"),
@@ -29,7 +29,6 @@ describe("OpenCode ribbon icon", function () {
 					const bounds = svg.getBBox();
 					const rect = svg.getBoundingClientRect();
 					const paths = Array.from(svg.querySelectorAll("path"));
-					const conversation = document.querySelector('.side-dock-ribbon-action[aria-label="Opencode conversations"] svg')!;
 					return {
 						viewBox: svg.getAttribute("viewBox"),
 						width: rect.width,
@@ -39,7 +38,6 @@ describe("OpenCode ribbon icon", function () {
 						fill: getComputedStyle(paths[1]).fill,
 						color: getComputedStyle(ribbon).color,
 						insetOpacity: getComputedStyle(paths[0]).opacity,
-						conversationIsDistinct: conversation.innerHTML !== svg.innerHTML,
 					};
 				});
 				expect(icon.viewBox).toBe("0 0 100 100");
@@ -52,7 +50,6 @@ describe("OpenCode ribbon icon", function () {
 				expect(icon.pathCount).toBe(2);
 				expect(icon.fill).toBe(icon.color);
 				expect(icon.insetOpacity).toBe("0.35");
-				expect(icon.conversationIsDistinct).toBe(true);
 				await browser.saveScreenshot(path.join(artifactsDir, `ribbon-icon-${theme}.png`));
 			}
 		} finally {
