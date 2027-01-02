@@ -22866,7 +22866,7 @@ var import_websocket = __toESM(require_websocket(), 1);
 var import_websocket_server = __toESM(require_websocket_server(), 1);
 
 // manifest.json
-var version = "2.6.0";
+var version = "2.6.0-beta.1";
 
 // src/editorServer.ts
 var fs5 = __toESM(require("fs"));
