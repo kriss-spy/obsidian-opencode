@@ -6,6 +6,13 @@ export interface FileLineReference {
 	filePath: string;
 	lineStart: number;
 	lineEnd: number;
+	selectedText?: string;
+	partialLine?: boolean;
+}
+
+export interface LineSelectionSnapshot {
+	text?: string;
+	endLineLength?: number;
 }
 
 export type ReferenceDelivery = "bridge" | "mention" | "text" | false;
@@ -19,9 +26,27 @@ export function absoluteLineReference(reference: FileLineReference, vaultRoot: s
 }
 
 /** Obsidian positions are zero-based; an end at column zero excludes that line. */
-export function captureLineReference(filePath: string, from: EditorPosition, to: EditorPosition): FileLineReference {
+export function captureLineReference(
+	filePath: string,
+	from: EditorPosition,
+	to: EditorPosition,
+	selection?: LineSelectionSnapshot
+): FileLineReference {
 	const endLine = to.line > from.line && to.ch === 0 ? to.line - 1 : to.line;
-	return { filePath, lineStart: from.line + 1, lineEnd: endLine + 1 };
+	const base: FileLineReference = { filePath, lineStart: from.line + 1, lineEnd: endLine + 1 };
+	const selectedText = selection?.text;
+	if (!selectedText) {
+		return base;
+	}
+	const startsMidLine = from.ch > 0;
+	const endsAtLineBoundary = (to.line > from.line && to.ch === 0)
+		|| (typeof selection.endLineLength === "number" && to.ch >= selection.endLineLength);
+	const partialLine = startsMidLine || !endsAtLineBoundary;
+	return {
+		...base,
+		selectedText,
+		...(partialLine ? { partialLine: true } : {}),
+	};
 }
 
 export function deliverLineReference(
@@ -52,10 +77,20 @@ export function formatLineReferenceText(reference: FileLineReference): string {
 	const range = reference.lineStart === reference.lineEnd
 		? String(reference.lineStart)
 		: `${reference.lineStart}-${reference.lineEnd}`;
-	if (/[\s@]/.test(reference.filePath) || hasControlCharacter(reference.filePath)) {
-		return `File ${JSON.stringify(reference.filePath)} (lines ${range})`;
+	const location = /[\s@]/.test(reference.filePath) || hasControlCharacter(reference.filePath)
+		? `File ${JSON.stringify(reference.filePath)} (lines ${range})`
+		: `@${reference.filePath}#${range}`;
+	if (reference.partialLine && reference.selectedText) {
+		const trimmed = reference.selectedText.trim();
+		if (trimmed) {
+			if (trimmed.includes("\n")) {
+				const quoted = trimmed.split(/\r?\n/).map((line) => `> ${line}`).join("\n");
+				return `${location}\n${quoted}`;
+			}
+			return `${location}: ${JSON.stringify(trimmed)}`;
+		}
 	}
-	return `@${reference.filePath}#${range}`;
+	return location;
 }
 
 export function activeLineReferenceCommand(context: {
@@ -75,7 +110,21 @@ export function activeLineReferenceCommand(context: {
 			if (!file || file.extension !== "md") return false;
 			if (checking) return true;
 			// Capture and deliver before reveal can change the active editor/session.
-			const reference = captureLineReference(file.path, editor.getCursor("from"), editor.getCursor("to"));
+			const from = editor.getCursor("from");
+			const to = editor.getCursor("to");
+			const hasSelection = from.line !== to.line || from.ch !== to.ch;
+			const selectedText = hasSelection && typeof editor.getSelection === "function"
+				? editor.getSelection()
+				: undefined;
+			const endLineLength = hasSelection && typeof editor.getLine === "function"
+				? editor.getLine(to.line)?.length
+				: undefined;
+			const reference = captureLineReference(
+				file.path,
+				from,
+				to,
+				selectedText ? { text: selectedText, endLineLength } : undefined
+			);
 			const terminal = context.findTerminal();
 			const preferWeb = context.isWebTargetPreferred?.() ?? false;
 			if (preferWeb) {

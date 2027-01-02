@@ -1,9 +1,11 @@
+import * as path from "node:path";
 import {
 	extractSessionIdFromUrl,
 	getGuestWebContents,
 	WebGuestContents,
 	WebGuestElement,
 } from "./webGuest";
+import type { RuneGuiBridge } from "./runeGuiBridge";
 
 export interface ObsidianThemeSnapshot {
 	isDark: boolean;
@@ -14,6 +16,7 @@ export interface VaultContextPayload {
 	lineStart?: number;
 	lineEnd?: number;
 	text?: string;
+	partialLine?: boolean;
 }
 
 export interface WebHostContext {
@@ -22,12 +25,13 @@ export interface WebHostContext {
 }
 
 export interface OpencodeWebHostAdapter {
-	readonly mode: "stock" | "patched";
+	readonly mode: "stock" | "gui-plugin" | "patched";
 	attach(guest: WebGuestElement, context: WebHostContext): Promise<void>;
 	detach(): Promise<void>;
 	getCurrentSessionId(): Promise<string | null>;
 	syncTheme(theme: ObsidianThemeSnapshot): Promise<void>;
 	insertDraftContext?(context: VaultContextPayload): Promise<boolean>;
+	insertText?(text: string): Promise<boolean>;
 	openDraftInObsidian?(): Promise<boolean>;
 }
 
@@ -36,7 +40,7 @@ export interface StockRuneAdapterOptions {
 }
 
 export class StockRuneAdapter implements OpencodeWebHostAdapter {
-	readonly mode = "stock" as const;
+	readonly mode: "stock" | "gui-plugin" = "stock";
 	private guest: WebGuestElement | null = null;
 	private context: WebHostContext | null = null;
 	private currentSessionId: string | null = null;
@@ -165,6 +169,71 @@ export class StockRuneAdapter implements OpencodeWebHostAdapter {
 			// Ignore if webContents was already destroyed.
 		} finally {
 			this.debuggerAttached = false;
+		}
+	}
+}
+
+export class RuneGuiPluginAdapter extends StockRuneAdapter {
+	readonly mode = "gui-plugin" as const;
+
+	constructor(
+		private readonly getBridge: () => RuneGuiBridge | null,
+		options: StockRuneAdapterOptions = {}
+	) {
+		super(options);
+	}
+
+	async insertDraftContext(context: VaultContextPayload): Promise<boolean> {
+		const bridge = this.getBridge();
+		if (!bridge || !bridge.isConnected()) {
+			return false;
+		}
+		try {
+			if (context.partialLine && context.text && context.filePath) {
+				const range = typeof context.lineStart === "number"
+					? (typeof context.lineEnd === "number" && context.lineEnd !== context.lineStart
+						? `${context.lineStart}-${context.lineEnd}`
+						: String(context.lineStart))
+					: "";
+				const basename = path.posix.basename(context.filePath.replace(/\\/g, "/")) || context.filePath;
+				const label = range ? `${basename}:${range}` : basename;
+				const source = range ? `${context.filePath}:${range}` : context.filePath;
+				return await bridge.attachQuote({
+					text: context.text,
+					label,
+					source,
+					focus: true,
+				});
+			}
+			if (context.filePath) {
+				const attachmentId = await bridge.attachFile({
+					path: context.filePath,
+					startLine: context.lineStart,
+					stopLine: context.lineEnd,
+					preview: context.text,
+					origin: "file",
+					focus: true,
+				});
+				return Boolean(attachmentId);
+			}
+			if (context.text) {
+				return await bridge.attachQuote({ text: context.text, focus: true });
+			}
+			return false;
+		} catch {
+			return false;
+		}
+	}
+
+	async insertText(text: string): Promise<boolean> {
+		const bridge = this.getBridge();
+		if (!bridge || !bridge.isConnected()) {
+			return false;
+		}
+		try {
+			return await bridge.insertText(text, true);
+		} catch {
+			return false;
 		}
 	}
 }

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add an opt-in **Enable rune GUI plugin** setting for OpenCode v2.7+ that registers a local plain-JS `./gui-experimental` plugin in `.opencode/opencode.json` over an authenticated localhost HTTP bridge—routing clickable Markdown links and Rune `.md` file viewer opens directly to Obsidian, attaching native Rune composer file/line cards and partial-line quote cards on drag-and-drop and active-line references, and enabling **Edit composer draft in Obsidian** with wikilink/heading section resolution in Rune web UI (#102; #80 remains open for terminal `$EDITOR` support and full test coverage).
+- Preserve exact selected text for partial-line selections in **Add active line or selection**, attaching a native Rune quote card when the GUI plugin is connected or appending the quoted snippet in stock/fallback text.
+
 ## [2.6.0-beta.1] - 2027-01-02
 
 ### Added

@@ -94,12 +94,18 @@ export class OpencodeSettingTab extends PluginSettingTab {
 				desc: "Show what’s new after an update.",
 				control: { type: "toggle", key: "showReleaseNotes" },
 			},
+			{
+				name: "Enable rune GUI plugin",
+				desc: "Register a local opencode v2.7+ GUI plugin in .opencode/opencode.json for clickable Markdown links, native composer attachments, and editing drafts in Obsidian.",
+				control: { type: "toggle", key: "enableRuneGuiPlugin" },
+			},
 		];
 	}
 
 	getControlValue(key: string): unknown {
 		switch (key) {
 			case "showReleaseNotes": return this.plugin.settings.showReleaseNotes;
+			case "enableRuneGuiPlugin": return this.plugin.settings.enableRuneGuiPlugin;
 			case "defaultView": return this.plugin.settings.defaultView;
 			case "opencodePath": return this.plugin.settings.opencodePath;
 			case "defaultWorkingDirectory": return this.plugin.settings.defaultWorkingDirectory;
@@ -116,6 +122,14 @@ export class OpencodeSettingTab extends PluginSettingTab {
 		switch (key) {
 			case "showReleaseNotes":
 				if (typeof value === "boolean") this.plugin.settings.showReleaseNotes = value;
+				break;
+			case "enableRuneGuiPlugin":
+				if (typeof value === "boolean") {
+					this.plugin.settings.enableRuneGuiPlugin = value;
+					await this.plugin.saveSettings();
+					await this.plugin.syncRuneGuiPluginState({ reconnectWebViews: true });
+					return;
+				}
 				break;
 			case "defaultView":
 				if (isDefaultViewSetting(value)) this.plugin.settings.defaultView = value;
@@ -268,6 +282,44 @@ export class OpencodeSettingTab extends PluginSettingTab {
 			.setDesc("Show what’s new after an update.")
 			.addToggle(toggle => toggle.setValue(this.plugin.settings.showReleaseNotes)
 				.onChange(value => this.setControlValue("showReleaseNotes", value)));
+
+		const guiPluginSetting = new Setting(containerEl)
+			.setName("Enable rune GUI plugin")
+			.setDesc("Register a local opencode v2.7+ GUI plugin in .opencode/opencode.json for clickable Markdown links, native composer attachments, and editing drafts in Obsidian.");
+
+		const refreshGuiPluginStatus = () => {
+			if (!this.plugin.settings.enableRuneGuiPlugin) {
+				guiPluginSetting.setDesc(
+					"Disabled. Enable to register a local opencode v2.7+ GUI plugin in .opencode/opencode.json for clickable Markdown links, native composer attachments, and editing drafts in Obsidian."
+				);
+				return;
+			}
+			const state = this.plugin.getRuneGuiBridgeStatus();
+			if (state.status === "connected") {
+				const ver = state.pluginVersion ? ` v${state.pluginVersion}` : "";
+				guiPluginSetting.setDesc(
+					`Connected${ver} via 127.0.0.1:${state.port}. Markdown links open in Obsidian, drag-drop attaches natively, and drafts can be edited in Obsidian.`
+				);
+			} else if (state.status === "waiting") {
+				guiPluginSetting.setDesc(
+					`Waiting for rune on 127.0.0.1:${state.port}. Open the web UI and approve the one-time plugin trust prompt in rune.`
+				);
+			} else {
+				guiPluginSetting.setDesc("Starting local rune GUI plugin bridge...");
+			}
+		};
+
+		guiPluginSetting.addToggle((toggle) =>
+			toggle
+				.setValue(this.plugin.settings.enableRuneGuiPlugin)
+				.onChange(async (value) => {
+					this.plugin.settings.enableRuneGuiPlugin = value;
+					await this.plugin.saveSettings();
+					await this.plugin.syncRuneGuiPluginState({ reconnectWebViews: true });
+					refreshGuiPluginStatus();
+				})
+		);
+		refreshGuiPluginStatus();
 
 		const webStatusSetting = new Setting(containerEl)
 			.setName("Web UI service status")

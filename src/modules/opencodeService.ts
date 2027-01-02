@@ -499,6 +499,23 @@ export async function fetchServiceSessionDirectory(
 	}
 }
 
+export async function reloadOpencodeServiceLocation(
+	service: OpencodeServiceRecord,
+	request: LoopbackRequestFn = loopbackHttpRequest
+): Promise<boolean> {
+	try {
+		const response = await request({
+			url: `${service.url}/api/location/reload`,
+			method: "POST",
+			headers: { Authorization: buildBasicAuthHeader(service.password) },
+			timeoutMs: 5_000,
+		});
+		return response.status >= 200 && response.status < 300;
+	} catch {
+		return false;
+	}
+}
+
 export async function fetchMostRecentVaultSessionId(
 	service: OpencodeServiceRecord,
 	directory: string,

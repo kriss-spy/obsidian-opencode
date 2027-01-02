@@ -1,4 +1,4 @@
-import { Plugin, FileSystemAdapter, Notice, Platform, addIcon, setIcon, TFile, WorkspaceLeaf } from "obsidian";
+import { Plugin, FileSystemAdapter, MarkdownView, Notice, Platform, requireApiVersion, addIcon, setIcon, TFile, WorkspaceLeaf } from "obsidian";
 import * as path from "node:path";
 import { promises as fs } from "node:fs";
 import { OpencodePluginSettings, DEFAULT_SETTINGS } from "./settings";
@@ -29,9 +29,14 @@ import {
 	createServiceSessionAndPrompt,
 	discoverOpencodeService,
 	fetchServiceSessionDirectory,
+	reloadOpencodeServiceLocation,
 } from "./modules/opencodeService";
 import { SessionSwitcher } from "./modules/sessionSwitcher";
 import { installCanvasFontTrim } from "./modules/canvasFontTrim";
+import { RuneGuiBridge, RuneGuiBridgeStatus, RuneOpenLinkEvent, RuneEditDraftRequestEvent } from "./modules/runeGuiBridge";
+import { registerRuneGuiPlugin, unregisterRuneGuiPlugin } from "./modules/runeGuiRegistration";
+import { resolveRuneMarkdownLink } from "./modules/runeLinkResolver";
+import { RuneDraftNotes } from "./modules/runeDraftNotes";
 
 export default class OpencodePlugin extends Plugin {
 	settings: OpencodePluginSettings;
@@ -52,6 +57,8 @@ export default class OpencodePlugin extends Plugin {
 	private restoreCanvasFontTrim: (() => void) | null = null;
 	private noteAttributionIndex: NoteSessionAttributionIndex | null = null;
 	private noteAttributionKey = "";
+	private runeGuiBridge: RuneGuiBridge | null = null;
+	private runeDraftNotes: RuneDraftNotes | null = null;
 	lastOpenedEditContext: SessionEditNavigationContext | null = null;
 
 	get pendingPrompt(): string | null {
@@ -126,7 +133,14 @@ export default class OpencodePlugin extends Plugin {
 			this.vaultRoot = "/";
 		}
 		this.vaultConfigDir = this.app.vault.configDir;
+		this.runeDraftNotes = new RuneDraftNotes(this.app);
+		this.registerEvent(this.app.workspace.on("layout-change", () => {
+			this.runeDraftNotes?.syncHeaderActions();
+		}));
 		this.setupStatusBar();
+		if (this.settings.enableRuneGuiPlugin) {
+			void this.syncRuneGuiPluginState();
+		}
 
 		// xterm's canvas/WebGL renderers build non-italic font strings that start
 		// with whitespace; some Electron builds reject them and fall back to
@@ -261,6 +275,46 @@ export default class OpencodePlugin extends Plugin {
 			callback: () => { void this.openOrRestartTerminal(); },
 		});
 
+		this.addCommand({
+			id: "edit-draft-in-obsidian",
+			name: "Edit composer draft in Obsidian",
+			checkCallback: (checking) => {
+				const webView = this.findActiveOrSoleWebView();
+				const ready = Boolean(webView && this.runeGuiBridge?.isConnected());
+				if (!ready) return false;
+				if (!checking && webView) {
+					void this.editRuneDraftInObsidian(webView);
+				}
+				return true;
+			},
+		});
+
+		this.addCommand({
+			id: "return-draft",
+			name: "Return draft",
+			editorCheckCallback: (checking, _editor, view) => {
+				const file = view.file;
+				if (!file || !(view instanceof MarkdownView) || !this.runeDraftNotes?.has(file)) return false;
+				if (!checking) {
+					void this.runeDraftNotes.returnDraft(view);
+				}
+				return true;
+			},
+		});
+
+		this.addCommand({
+			id: "cancel-draft",
+			name: "Cancel draft editing",
+			editorCheckCallback: (checking, _editor, view) => {
+				const file = view.file;
+				if (!file || !(view instanceof MarkdownView) || !this.runeDraftNotes?.has(file)) return false;
+				if (!checking) {
+					void this.runeDraftNotes.cancelDraft(view);
+				}
+				return true;
+			},
+		});
+
 		this.addCommand(activeLineReferenceCommand({
 			findTerminal: () => {
 				const view = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE)[0]?.view;
@@ -273,6 +327,8 @@ export default class OpencodePlugin extends Plugin {
 			deliverToWeb: async (reference) => {
 				const view = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE)[0]?.view;
 				if (!(view instanceof OpencodeWebView)) return false;
+				const attached = await view.insertFileReference(reference);
+				if (attached) return true;
 				return view.insertComposerText(` ${formatLineReferenceText(reference)} `);
 			},
 			copyToClipboard: (text) => navigator.clipboard.writeText(text),
@@ -335,6 +391,15 @@ export default class OpencodePlugin extends Plugin {
 		this.noteAttributionIndex?.dispose();
 		this.noteAttributionIndex = null;
 		this.noteAttributionKey = "";
+		this.runeDraftNotes?.dispose();
+		this.runeDraftNotes = null;
+		const bridge = this.runeGuiBridge;
+		this.runeGuiBridge = null;
+		if (bridge) {
+			void bridge.stop().catch((error) => {
+				console.debug("Unable to stop Rune GUI bridge cleanly during unload", error);
+			});
+		}
 		for (const leaf of this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE)) {
 			if (leaf.view instanceof OpencodeTerminalView) void leaf.view.stopSessionTracking();
 		}
@@ -711,6 +776,153 @@ export default class OpencodePlugin extends Plugin {
 		const terminalLeaves = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE);
 		if (terminalLeaves.length === 0) return true;
 		return this.viewCoordinator.getLastFocusedSurface() === "web";
+	}
+
+	getRuneGuiBridge(): RuneGuiBridge | null {
+		return this.runeGuiBridge;
+	}
+
+	getRuneGuiBridgeStatus(): { status: RuneGuiBridgeStatus; port: number; pluginVersion: string | null } {
+		if (!this.runeGuiBridge) {
+			return { status: "stopped", port: 0, pluginVersion: null };
+		}
+		return {
+			status: this.runeGuiBridge.getStatus(),
+			port: this.runeGuiBridge.getPort(),
+			pluginVersion: this.runeGuiBridge.getPluginVersion(),
+		};
+	}
+
+	setRuneGuiBridgeAllowedOrigin(serviceUrl: string | null): void {
+		this.runeGuiBridge?.setAllowedOrigin(serviceUrl);
+	}
+
+	async syncRuneGuiPluginState(options: { reconnectWebViews?: boolean } = {}): Promise<void> {
+		const registrationOptions = {
+			vaultRoot: this.vaultRoot,
+			vaultConfigDir: this.vaultConfigDir,
+			pluginId: this.manifest.id,
+		};
+		if (!this.settings.enableRuneGuiPlugin) {
+			const existing = this.runeGuiBridge;
+			this.runeGuiBridge = null;
+			if (existing) {
+				await existing.stop();
+			}
+			try {
+				const removed = unregisterRuneGuiPlugin(registrationOptions);
+				if (removed) {
+					const discovery = await discoverOpencodeService({
+						configuredEnvironment: this.settings.environmentVariables,
+					});
+					if (discovery.status === "ready") {
+						await reloadOpencodeServiceLocation(discovery.service);
+					}
+				}
+			} catch (error) {
+				new Notice(`Could not update .opencode/opencode.json: ${error instanceof Error ? error.message : String(error)}`);
+			}
+			if (options.reconnectWebViews) {
+				await this.reconnectWebViews();
+			}
+			return;
+		}
+
+		if (!this.runeGuiBridge) {
+			this.runeGuiBridge = new RuneGuiBridge({
+				onOpenLink: (event) => this.handleRuneOpenLink(event),
+				onEditDraftRequested: (event) => this.handleRuneEditDraftRequest(event),
+			});
+		}
+
+		try {
+			const { port, token } = await this.runeGuiBridge.start();
+			const discovery = await discoverOpencodeService({
+				configuredEnvironment: this.settings.environmentVariables,
+			});
+			if (discovery.status === "ready") {
+				this.runeGuiBridge.setAllowedOrigin(discovery.service.url);
+			}
+			const result = registerRuneGuiPlugin(registrationOptions, { bridgePort: port, token });
+			if (discovery.status === "ready" && (result.configUpdated || result.filesUpdated)) {
+				await reloadOpencodeServiceLocation(discovery.service);
+			}
+			if (options.reconnectWebViews) {
+				await this.reconnectWebViews();
+			}
+		} catch (error) {
+			new Notice(`Could not enable Rune GUI plugin: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	async editRuneDraftInObsidian(targetView?: OpencodeWebView | null, initialText?: string): Promise<void> {
+		if (!this.runeDraftNotes) return;
+		const view = targetView ?? this.findActiveOrSoleWebView();
+		if (!view) {
+			new Notice("Open an opencode web UI tab first.");
+			return;
+		}
+		if (!this.settings.enableRuneGuiPlugin) {
+			new Notice("Enable the rune GUI plugin in settings -> opencode to edit drafts in Obsidian.");
+			return;
+		}
+		const origin = view.createDraftOrigin();
+		if (!origin) {
+			new Notice("Rune GUI plugin is not connected yet. Approve the plugin prompt in rune or reconnect.");
+			return;
+		}
+		try {
+			await this.runeDraftNotes.openDraft(origin, initialText);
+		} catch (error) {
+			new Notice(`Could not open OpenCode draft: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	private findActiveOrSoleWebView(): OpencodeWebView | null {
+		const active = this.app.workspace.getActiveViewOfType(OpencodeWebView);
+		if (active) return active;
+		const leaves = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE);
+		const first = leaves[0]?.view;
+		return first instanceof OpencodeWebView ? first : null;
+	}
+
+	private async handleRuneOpenLink(event: RuneOpenLinkEvent): Promise<void> {
+		const resolved = resolveRuneMarkdownLink({
+			href: event.href,
+			vaultRoot: this.vaultRoot,
+			base: event.base,
+			directory: event.directory,
+			allowExternalNotes: requireApiVersion("1.14.2"),
+			hasVaultNote: (vaultPath) => Boolean(this.app.vault.getFileByPath(vaultPath)?.extension.toLowerCase() === "md"),
+		});
+		if (!resolved) {
+			new Notice(`Could not open Markdown link in Obsidian: ${event.href}`);
+			return;
+		}
+		const file = this.app.vault.getFileByPath(resolved.external ? `file:${resolved.path}` : resolved.path);
+		if (!file) {
+			new Notice(`Could not find note in Obsidian: ${resolved.path}`);
+			return;
+		}
+		const leaf = this.app.workspace.getLeaf("tab");
+		await leaf.openFile(file, {
+			active: !event.background,
+			state: resolved.line ? { mode: "source" } : undefined,
+		});
+		if (resolved.line && leaf.view instanceof MarkdownView) {
+			const editor = leaf.view.editor;
+			const line = Math.max(0, Math.min(resolved.line - 1, editor.lineCount() - 1));
+			const ch = Math.max(0, Math.min((resolved.column ?? 1) - 1, editor.getLine(line).length));
+			editor.setCursor({ line, ch });
+			editor.scrollIntoView({ from: { line, ch }, to: { line, ch } }, true);
+		} else if (resolved.heading && leaf.view instanceof MarkdownView) {
+			await this.app.workspace.openLinkText(`${resolved.path}#${resolved.heading}`, "", false);
+		}
+	}
+
+	private async handleRuneEditDraftRequest(event: RuneEditDraftRequestEvent): Promise<void> {
+		const view = this.findActiveOrSoleWebView();
+		await this.editRuneDraftInObsidian(view, event.text);
 	}
 
 	private async openOrRestartTerminal() {

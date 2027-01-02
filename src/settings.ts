@@ -13,6 +13,7 @@ export interface OpencodePluginSettings {
 	showReleaseNotes: boolean;
 	previousRelease: string | null;
 	defaultView: DefaultViewSetting;
+	enableRuneGuiPlugin: boolean;
 }
 
 export const DEFAULT_SETTINGS: OpencodePluginSettings = {
@@ -26,4 +27,5 @@ export const DEFAULT_SETTINGS: OpencodePluginSettings = {
 	showReleaseNotes: true,
 	previousRelease: null,
 	defaultView: "terminal",
+	enableRuneGuiPlugin: false,
 };

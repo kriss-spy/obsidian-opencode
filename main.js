@@ -18691,11 +18691,11 @@ var require_websocket = __commonJS({
     "use strict";
     var EventEmitter = require("events");
     var https = require("https");
-    var http3 = require("http");
+    var http4 = require("http");
     var net = require("net");
     var querystring = require("querystring");
     var tls = require("tls");
-    var { randomBytes: randomBytes2, createHash: createHash2 } = require("crypto");
+    var { randomBytes: randomBytes4, createHash: createHash2 } = require("crypto");
     var { Duplex, Readable } = require("stream");
     var { URL: URL2 } = require("url");
     var PerMessageDeflate2 = require_permessage_deflate();
@@ -19249,8 +19249,8 @@ var require_websocket = __commonJS({
         }
       }
       const defaultPort = isSecure ? 443 : 80;
-      const key = randomBytes2(16).toString("base64");
-      const request2 = isSecure ? https.request : http3.request;
+      const key = randomBytes4(16).toString("base64");
+      const request2 = isSecure ? https.request : http4.request;
       const protocolSet = /* @__PURE__ */ new Set();
       let perMessageDeflate;
       opts.createConnection = opts.createConnection || (isSecure ? tlsConnect : netConnect);
@@ -19785,7 +19785,7 @@ var require_websocket_server = __commonJS({
   "node_modules/ws/lib/websocket-server.js"(exports2, module2) {
     "use strict";
     var EventEmitter = require("events");
-    var http3 = require("http");
+    var http4 = require("http");
     var { Duplex } = require("stream");
     var { createHash: createHash2 } = require("crypto");
     var extension2 = require_extension();
@@ -19869,8 +19869,8 @@ var require_websocket_server = __commonJS({
           );
         }
         if (options.port != null) {
-          this._server = http3.createServer((req, res) => {
-            const body = http3.STATUS_CODES[426];
+          this._server = http4.createServer((req, res) => {
+            const body = http4.STATUS_CODES[426];
             res.writeHead(426, {
               Connection: "Upgrade",
               "Content-Length": body.length,
@@ -20163,7 +20163,7 @@ var require_websocket_server = __commonJS({
       this.destroy();
     }
     function abortHandshake(socket, code, message, headers) {
-      message = message || http3.STATUS_CODES[code];
+      message = message || http4.STATUS_CODES[code];
       headers = {
         Connection: "close",
         "Content-Type": "text/html",
@@ -20172,7 +20172,7 @@ var require_websocket_server = __commonJS({
       };
       socket.once("finish", socket.destroy);
       socket.end(
-        `HTTP/1.1 ${code} ${http3.STATUS_CODES[code]}\r
+        `HTTP/1.1 ${code} ${http4.STATUS_CODES[code]}\r
 ` + Object.keys(headers).map((h) => `${h}: ${headers[h]}`).join("\r\n") + "\r\n\r\n" + message
       );
     }
@@ -20194,8 +20194,8 @@ __export(main_exports, {
   default: () => OpencodePlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian11 = require("obsidian");
-var path15 = __toESM(require("node:path"));
+var import_obsidian12 = require("obsidian");
+var path18 = __toESM(require("node:path"));
 var import_node_fs6 = require("node:fs");
 
 // src/settings.ts
@@ -20209,7 +20209,8 @@ var DEFAULT_SETTINGS = {
   shiftEnterNewline: false,
   showReleaseNotes: true,
   previousRelease: null,
-  defaultView: "terminal"
+  defaultView: "terminal",
+  enableRuneGuiPlugin: false
 };
 
 // src/releaseNotes.ts
@@ -20525,7 +20526,7 @@ function resolveServiceStateCandidates(options = {}) {
   return candidates;
 }
 function loopbackHttpRequest(options) {
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve7, reject) => {
     var _a, _b, _c;
     let parsed;
     try {
@@ -20557,7 +20558,7 @@ function loopbackHttpRequest(options) {
       });
       res.on("end", () => {
         var _a2;
-        resolve5({
+        resolve7({
           status: (_a2 = res.statusCode) != null ? _a2 : 0,
           body: Buffer.concat(chunks).toString("utf8")
         });
@@ -20576,13 +20577,13 @@ function defaultIsFlatpak() {
   return fs2.existsSync("/.flatpak-info") || Boolean(process.env.FLATPAK_ID);
 }
 function readHostFileViaFlatpak(filePath) {
-  return new Promise((resolve5) => {
+  return new Promise((resolve7) => {
     (0, import_node_child_process.execFile)("flatpak-spawn", ["--host", "cat", filePath], { timeout: 2500 }, (err, stdout) => {
       if (err || !stdout) {
-        resolve5(null);
+        resolve7(null);
         return;
       }
-      resolve5(stdout.toString());
+      resolve7(stdout.toString());
     });
   });
 }
@@ -20785,6 +20786,19 @@ async function fetchServiceSessionDirectory(service, sessionId, request2 = loopb
     return typeof parsed.data.location.directory === "string" && parsed.data.location.directory.trim() ? parsed.data.location.directory : null;
   } catch (e) {
     return null;
+  }
+}
+async function reloadOpencodeServiceLocation(service, request2 = loopbackHttpRequest) {
+  try {
+    const response = await request2({
+      url: `${service.url}/api/location/reload`,
+      method: "POST",
+      headers: { Authorization: buildBasicAuthHeader(service.password) },
+      timeoutMs: 5e3
+    });
+    return response.status >= 200 && response.status < 300;
+  } catch (e) {
+    return false;
   }
 }
 async function fetchMostRecentVaultSessionId(service, directory, request2 = loopbackHttpRequest) {
@@ -21041,7 +21055,7 @@ function windowsCommandReferences(tokens, env) {
   return { env: commandEnv, references };
 }
 function runExecFile(executable, args, opts) {
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve7, reject) => {
     var _a, _b;
     let file = process.platform === "win32" ? (_a = findExecutableOnPath(executable, { platform: "win32", environment: opts.env })) != null ? _a : executable : executable;
     let fileArgs = args;
@@ -21059,7 +21073,7 @@ function runExecFile(executable, args, opts) {
         if (stderr) failure.stderr = stderr.toString();
         reject(failure);
       } else {
-        resolve5({ stdout: (_a2 = stdout == null ? void 0 : stdout.toString()) != null ? _a2 : "", stderr: (_b2 = stderr == null ? void 0 : stderr.toString()) != null ? _b2 : "" });
+        resolve7({ stdout: (_a2 = stdout == null ? void 0 : stdout.toString()) != null ? _a2 : "", stderr: (_b2 = stderr == null ? void 0 : stderr.toString()) != null ? _b2 : "" });
       }
     });
   });
@@ -21401,7 +21415,7 @@ ${result.stderr}`;
     }
   }
   exportSessionStreamed(sessionId, generation, maxBytes = 200 * 1024 * 1024) {
-    return new Promise((resolve5, reject) => {
+    return new Promise((resolve7, reject) => {
       if (!SAFE_ID_RE.test(sessionId)) {
         reject(new Error(`Invalid session ID: ${sessionId}`));
         return;
@@ -21461,7 +21475,7 @@ ${result.stderr}`;
           const stdout = fs3.readFileSync(tmpFile, "utf-8");
           cleanup();
           const data = JSON.parse(stdout);
-          resolve5(data);
+          resolve7(data);
         } catch (parseError) {
           cleanup();
           reject(parseError instanceof Error ? parseError : new Error(String(parseError)));
@@ -21571,6 +21585,11 @@ var OpencodeSettingTab = class extends import_obsidian3.PluginSettingTab {
         name: "Show release notes",
         desc: "Show what\u2019s new after an update.",
         control: { type: "toggle", key: "showReleaseNotes" }
+      },
+      {
+        name: "Enable rune GUI plugin",
+        desc: "Register a local opencode v2.7+ GUI plugin in .opencode/opencode.json for clickable Markdown links, native composer attachments, and editing drafts in Obsidian.",
+        control: { type: "toggle", key: "enableRuneGuiPlugin" }
       }
     ];
   }
@@ -21578,6 +21597,8 @@ var OpencodeSettingTab = class extends import_obsidian3.PluginSettingTab {
     switch (key) {
       case "showReleaseNotes":
         return this.plugin.settings.showReleaseNotes;
+      case "enableRuneGuiPlugin":
+        return this.plugin.settings.enableRuneGuiPlugin;
       case "defaultView":
         return this.plugin.settings.defaultView;
       case "opencodePath":
@@ -21602,6 +21623,14 @@ var OpencodeSettingTab = class extends import_obsidian3.PluginSettingTab {
     switch (key) {
       case "showReleaseNotes":
         if (typeof value === "boolean") this.plugin.settings.showReleaseNotes = value;
+        break;
+      case "enableRuneGuiPlugin":
+        if (typeof value === "boolean") {
+          this.plugin.settings.enableRuneGuiPlugin = value;
+          await this.plugin.saveSettings();
+          await this.plugin.syncRuneGuiPluginState({ reconnectWebViews: true });
+          return;
+        }
         break;
       case "defaultView":
         if (isDefaultViewSetting(value)) this.plugin.settings.defaultView = value;
@@ -21693,6 +21722,37 @@ var OpencodeSettingTab = class extends import_obsidian3.PluginSettingTab {
       })
     );
     new import_obsidian3.Setting(containerEl).setName("Show release notes").setDesc("Show what\u2019s new after an update.").addToggle((toggle) => toggle.setValue(this.plugin.settings.showReleaseNotes).onChange((value) => this.setControlValue("showReleaseNotes", value)));
+    const guiPluginSetting = new import_obsidian3.Setting(containerEl).setName("Enable rune GUI plugin").setDesc("Register a local opencode v2.7+ GUI plugin in .opencode/opencode.json for clickable Markdown links, native composer attachments, and editing drafts in Obsidian.");
+    const refreshGuiPluginStatus = () => {
+      if (!this.plugin.settings.enableRuneGuiPlugin) {
+        guiPluginSetting.setDesc(
+          "Disabled. Enable to register a local opencode v2.7+ GUI plugin in .opencode/opencode.json for clickable Markdown links, native composer attachments, and editing drafts in Obsidian."
+        );
+        return;
+      }
+      const state = this.plugin.getRuneGuiBridgeStatus();
+      if (state.status === "connected") {
+        const ver = state.pluginVersion ? ` v${state.pluginVersion}` : "";
+        guiPluginSetting.setDesc(
+          `Connected${ver} via 127.0.0.1:${state.port}. Markdown links open in Obsidian, drag-drop attaches natively, and drafts can be edited in Obsidian.`
+        );
+      } else if (state.status === "waiting") {
+        guiPluginSetting.setDesc(
+          `Waiting for rune on 127.0.0.1:${state.port}. Open the web UI and approve the one-time plugin trust prompt in rune.`
+        );
+      } else {
+        guiPluginSetting.setDesc("Starting local rune GUI plugin bridge...");
+      }
+    };
+    guiPluginSetting.addToggle(
+      (toggle) => toggle.setValue(this.plugin.settings.enableRuneGuiPlugin).onChange(async (value) => {
+        this.plugin.settings.enableRuneGuiPlugin = value;
+        await this.plugin.saveSettings();
+        await this.plugin.syncRuneGuiPluginState({ reconnectWebViews: true });
+        refreshGuiPluginStatus();
+      })
+    );
+    refreshGuiPluginStatus();
     const webStatusSetting = new import_obsidian3.Setting(containerEl).setName("Web UI service status").setDesc("Checking local opencode v2.6+ background service...");
     const refreshWebStatus = async () => {
       var _a, _b;
@@ -21808,8 +21868,8 @@ function nativePath(text, root, distro) {
 }
 function containedRelative(root, target) {
   const api = pathApi(root);
-  const relative4 = api.relative(api.resolve(root), api.resolve(target));
-  return relative4 && relative4 !== ".." && !relative4.startsWith(`..${api.sep}`) && !api.isAbsolute(relative4) ? relative4.split(api.sep).join("/") : null;
+  const relative5 = api.relative(api.resolve(root), api.resolve(target));
+  return relative5 && relative5 !== ".." && !relative5.startsWith(`..${api.sep}`) && !api.isAbsolute(relative5) ? relative5.split(api.sep).join("/") : null;
 }
 function parseNoteTarget(text, root, distro) {
   if (hasControlCharacter(text) || /^[a-z][a-z\d+.-]*:\/\//i.test(text)) return null;
@@ -21829,8 +21889,8 @@ function resolveNoteTarget(text, root, distro) {
   const target = parseNoteTarget(text, root, distro);
   if (!target) return null;
   const api = pathApi(root);
-  const relative4 = containedRelative(root, api.resolve(root, target.path));
-  return relative4 ? { ...target, path: relative4 } : null;
+  const relative5 = containedRelative(root, api.resolve(root, target.path));
+  return relative5 ? { ...target, path: relative5 } : null;
 }
 function resolveExternalNoteTarget(text, root, distro) {
   if (!/^(?:\/(?!\/)|[a-z]:[\\/]|\\\\)/i.test(text)) return null;
@@ -22697,9 +22757,21 @@ var import_node_path = require("node:path");
 function absoluteLineReference(reference, vaultRoot) {
   return { ...reference, filePath: (0, import_node_path.isAbsolute)(reference.filePath) ? reference.filePath : (0, import_node_path.join)(vaultRoot, reference.filePath) };
 }
-function captureLineReference(filePath, from, to) {
+function captureLineReference(filePath, from, to, selection) {
   const endLine = to.line > from.line && to.ch === 0 ? to.line - 1 : to.line;
-  return { filePath, lineStart: from.line + 1, lineEnd: endLine + 1 };
+  const base = { filePath, lineStart: from.line + 1, lineEnd: endLine + 1 };
+  const selectedText = selection == null ? void 0 : selection.text;
+  if (!selectedText) {
+    return base;
+  }
+  const startsMidLine = from.ch > 0;
+  const endsAtLineBoundary = to.line > from.line && to.ch === 0 || typeof selection.endLineLength === "number" && to.ch >= selection.endLineLength;
+  const partialLine = startsMidLine || !endsAtLineBoundary;
+  return {
+    ...base,
+    selectedText,
+    ...partialLine ? { partialLine: true } : {}
+  };
 }
 function deliverLineReference(reference, context) {
   var _a;
@@ -22715,23 +22787,42 @@ function deliverLineReference(reference, context) {
 }
 function formatLineReferenceText(reference) {
   const range = reference.lineStart === reference.lineEnd ? String(reference.lineStart) : `${reference.lineStart}-${reference.lineEnd}`;
-  if (/[\s@]/.test(reference.filePath) || hasControlCharacter(reference.filePath)) {
-    return `File ${JSON.stringify(reference.filePath)} (lines ${range})`;
+  const location = /[\s@]/.test(reference.filePath) || hasControlCharacter(reference.filePath) ? `File ${JSON.stringify(reference.filePath)} (lines ${range})` : `@${reference.filePath}#${range}`;
+  if (reference.partialLine && reference.selectedText) {
+    const trimmed = reference.selectedText.trim();
+    if (trimmed) {
+      if (trimmed.includes("\n")) {
+        const quoted = trimmed.split(/\r?\n/).map((line) => `> ${line}`).join("\n");
+        return `${location}
+${quoted}`;
+      }
+      return `${location}: ${JSON.stringify(trimmed)}`;
+    }
   }
-  return `@${reference.filePath}#${range}`;
+  return location;
 }
 function activeLineReferenceCommand(context) {
   return {
     id: "reference-active-line",
     name: "Add active line or selection",
     editorCheckCallback: (checking, editor, view) => {
-      var _a, _b, _c;
+      var _a, _b, _c, _d;
       const file = view.file;
       if (!file || file.extension !== "md") return false;
       if (checking) return true;
-      const reference = captureLineReference(file.path, editor.getCursor("from"), editor.getCursor("to"));
+      const from = editor.getCursor("from");
+      const to = editor.getCursor("to");
+      const hasSelection = from.line !== to.line || from.ch !== to.ch;
+      const selectedText = hasSelection && typeof editor.getSelection === "function" ? editor.getSelection() : void 0;
+      const endLineLength = hasSelection && typeof editor.getLine === "function" ? (_a = editor.getLine(to.line)) == null ? void 0 : _a.length : void 0;
+      const reference = captureLineReference(
+        file.path,
+        from,
+        to,
+        selectedText ? { text: selectedText, endLineLength } : void 0
+      );
       const terminal = context.findTerminal();
-      const preferWeb = (_b = (_a = context.isWebTargetPreferred) == null ? void 0 : _a.call(context)) != null ? _b : false;
+      const preferWeb = (_c = (_b = context.isWebTargetPreferred) == null ? void 0 : _b.call(context)) != null ? _c : false;
       if (preferWeb) {
         const formatted = formatLineReferenceText(reference);
         const fallbackToClipboard = () => {
@@ -22757,7 +22848,7 @@ function activeLineReferenceCommand(context) {
         fallbackToClipboard();
         return true;
       }
-      const delivered = (_c = terminal == null ? void 0 : terminal.addFileReference(reference)) != null ? _c : false;
+      const delivered = (_d = terminal == null ? void 0 : terminal.addFileReference(reference)) != null ? _d : false;
       if (!delivered) {
         context.notice("Open or restart the OpenCode terminal before adding a line reference.");
         return true;
@@ -22883,7 +22974,7 @@ var EditorServer = class {
     this.publishLock = (_a = options.publishLock) != null ? _a : true;
   }
   async start(vaultRoot) {
-    return new Promise((resolve5, reject) => {
+    return new Promise((resolve7, reject) => {
       this.wss = new import_websocket_server.default({ port: 0 }, () => {
         const address = this.wss.address();
         if (typeof address === "object" && address !== null) {
@@ -22902,7 +22993,7 @@ var EditorServer = class {
           };
           fs5.writeFileSync(this.lockFilePath, JSON.stringify(lockContent, null, 2));
         }
-        resolve5(this.port);
+        resolve7(this.port);
       });
       this.wss.on("error", (err) => {
         reject(err);
@@ -22947,7 +23038,7 @@ var EditorServer = class {
     }
   }
   async stop() {
-    return new Promise((resolve5) => {
+    return new Promise((resolve7) => {
       if (this.lockFilePath && fs5.existsSync(this.lockFilePath)) {
         fs5.unlinkSync(this.lockFilePath);
       }
@@ -22959,10 +23050,10 @@ var EditorServer = class {
       if (this.wss) {
         this.wss.close(() => {
           this.wss = null;
-          resolve5();
+          resolve7();
         });
       } else {
-        resolve5();
+        resolve7();
       }
     });
   }
@@ -23001,11 +23092,11 @@ function normalizeVaultPath(filePath, vaultRoot) {
   if (!path7.isAbsolute(filePath)) {
     return filePath;
   }
-  const relative4 = path7.relative(vaultRoot, filePath);
-  if (relative4.startsWith("..") || path7.isAbsolute(relative4)) {
+  const relative5 = path7.relative(vaultRoot, filePath);
+  if (relative5.startsWith("..") || path7.isAbsolute(relative5)) {
     return filePath;
   }
-  return relative4.split(path7.sep).join("/");
+  return relative5.split(path7.sep).join("/");
 }
 
 // src/modules/terminalKeyRouter.ts
@@ -23449,7 +23540,7 @@ function decodeBase64Utf8(encoded) {
   }
 }
 function runProcess(executable, args, input) {
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve7, reject) => {
     var _a;
     const child = (0, import_node_child_process2.execFile)(executable, args, {
       encoding: "utf8",
@@ -23461,7 +23552,7 @@ function runProcess(executable, args, input) {
         reject(new Error(detail ? `${error.message}: ${detail}` : error.message));
         return;
       }
-      resolve5({ stdout: String(stdout), stderr: String(stderr) });
+      resolve7({ stdout: String(stdout), stderr: String(stderr) });
     });
     if (input !== void 0) (_a = child.stdin) == null ? void 0 : _a.end(input, "utf8");
   });
@@ -23953,8 +24044,8 @@ var CurrentSessionBridge = class {
         }
       });
     });
-    await new Promise((resolve5, reject) => {
-      server.once("listening", resolve5);
+    await new Promise((resolve7, reject) => {
+      server.once("listening", resolve7);
       server.once("error", reject);
     });
     const address = server.address();
@@ -23975,11 +24066,11 @@ var CurrentSessionBridge = class {
     if (!Array.isArray(plugins)) throw new Error("OpenCode CLI plugins must be an array");
     const entries = plugins;
     const configured = inline.plugins ? entries : entries.map((entry) => {
-      const resolve5 = (spec) => /^\.\.?[/\\]/.test(spec) ? (0, import_node_url.pathToFileURL)((0, import_node_path2.join)(configHome, "opencode", spec)).href : spec;
-      if (typeof entry === "string") return resolve5(entry);
+      const resolve7 = (spec) => /^\.\.?[/\\]/.test(spec) ? (0, import_node_url.pathToFileURL)((0, import_node_path2.join)(configHome, "opencode", spec)).href : spec;
+      if (typeof entry === "string") return resolve7(entry);
       if (entry && typeof entry === "object" && "package" in entry) {
         const plugin = entry;
-        return { ...plugin, package: resolve5(plugin.package) };
+        return { ...plugin, package: resolve7(plugin.package) };
       }
       return entry;
     });
@@ -23992,12 +24083,12 @@ var CurrentSessionBridge = class {
     const socket = this.socket;
     if (!socket || socket.readyState !== import_websocket.default.OPEN) return Promise.resolve(null);
     const id = ++this.counter;
-    return new Promise((resolve5) => {
+    return new Promise((resolve7) => {
       const timer = (0, import_node_timers.setTimeout)(() => finish(null), 2e3);
       const finish = (session) => {
         (0, import_node_timers.clearTimeout)(timer);
         this.pending.delete(id);
-        resolve5(session);
+        resolve7(session);
       };
       this.pending.set(id, finish);
       socket.send(JSON.stringify({ id }), (error) => {
@@ -24015,7 +24106,7 @@ var CurrentSessionBridge = class {
     this.server = null;
     if (server) {
       for (const client of server.clients) client.terminate();
-      await new Promise((resolve5) => server.close(() => resolve5()));
+      await new Promise((resolve7) => server.close(() => resolve7()));
     }
     if (this.directory) (0, import_node_fs2.rmSync)(this.directory, { recursive: true, force: true });
     this.directory = null;
@@ -24230,9 +24321,9 @@ var OpencodeTerminalView = class _OpencodeTerminalView extends import_obsidian5.
       vaultRoot: this.plugin.vaultRoot,
       wslDistro: terminalEnvironment.WSL_DISTRO_NAME,
       allowExternalNotes: (0, import_obsidian5.requireApiVersion)("1.14.2"),
-      hasNote: (path16) => {
+      hasNote: (path19) => {
         var _a2;
-        return Boolean(((_a2 = this.app.vault.getFileByPath(path16)) == null ? void 0 : _a2.extension.toLowerCase()) === "md");
+        return Boolean(((_a2 = this.app.vault.getFileByPath(path19)) == null ? void 0 : _a2.extension.toLowerCase()) === "md");
       },
       isModEvent: (event) => Boolean(import_obsidian5.Keymap.isModEvent(event)),
       openExternal: (url) => {
@@ -24803,7 +24894,7 @@ ${message}\r
 
 // src/views/opencodeWebView.ts
 var fs7 = __toESM(require("node:fs"));
-var path10 = __toESM(require("node:path"));
+var path11 = __toESM(require("node:path"));
 var import_obsidian6 = require("obsidian");
 
 // src/icons.ts
@@ -24958,8 +25049,8 @@ async function insertTextIntoRuneComposer(guest, text, options = {}) {
       wc.sendInputEvent({ type: "mouseUp", x, y, button: "left", clickCount: 1 });
       const waitMs = (_b = options.focusWaitMs) != null ? _b : 60;
       if (waitMs > 0) {
-        await new Promise((resolve5) => {
-          window.setTimeout(resolve5, waitMs);
+        await new Promise((resolve7) => {
+          window.setTimeout(resolve7, waitMs);
         });
       }
     }
@@ -25070,6 +25161,7 @@ function attachWebEscapeFocus(options) {
 }
 
 // src/modules/webHostAdapter.ts
+var path10 = __toESM(require("node:path"));
 var StockRuneAdapter = class {
   constructor(options = {}) {
     this.mode = "stock";
@@ -25186,6 +25278,61 @@ var StockRuneAdapter = class {
     }
   }
 };
+var RuneGuiPluginAdapter = class extends StockRuneAdapter {
+  constructor(getBridge, options = {}) {
+    super(options);
+    this.getBridge = getBridge;
+    this.mode = "gui-plugin";
+  }
+  async insertDraftContext(context) {
+    const bridge = this.getBridge();
+    if (!bridge || !bridge.isConnected()) {
+      return false;
+    }
+    try {
+      if (context.partialLine && context.text && context.filePath) {
+        const range = typeof context.lineStart === "number" ? typeof context.lineEnd === "number" && context.lineEnd !== context.lineStart ? `${context.lineStart}-${context.lineEnd}` : String(context.lineStart) : "";
+        const basename3 = path10.posix.basename(context.filePath.replace(/\\/g, "/")) || context.filePath;
+        const label = range ? `${basename3}:${range}` : basename3;
+        const source = range ? `${context.filePath}:${range}` : context.filePath;
+        return await bridge.attachQuote({
+          text: context.text,
+          label,
+          source,
+          focus: true
+        });
+      }
+      if (context.filePath) {
+        const attachmentId = await bridge.attachFile({
+          path: context.filePath,
+          startLine: context.lineStart,
+          stopLine: context.lineEnd,
+          preview: context.text,
+          origin: "file",
+          focus: true
+        });
+        return Boolean(attachmentId);
+      }
+      if (context.text) {
+        return await bridge.attachQuote({ text: context.text, focus: true });
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+  async insertText(text) {
+    const bridge = this.getBridge();
+    if (!bridge || !bridge.isConnected()) {
+      return false;
+    }
+    try {
+      return await bridge.insertText(text, true);
+    } catch (e) {
+      return false;
+    }
+  }
+};
 
 // src/views/opencodeWebView.ts
 var OPENCODE_WEB_VIEW_TYPE = "opencode-web";
@@ -25196,7 +25343,6 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian6.ItemView {
     this.plugin = plugin;
     this.rootContainer = null;
     this.guest = null;
-    this.adapter = new StockRuneAdapter();
     this.detachEscapeFocus = null;
     this.themeObserver = null;
     this.serviceWatcher = null;
@@ -25210,6 +25356,10 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian6.ItemView {
     this.closing = false;
     this.connectionGeneration = 0;
     this.startingService = false;
+    this.adapter = new RuneGuiPluginAdapter(() => this.plugin.getRuneGuiBridge());
+    this.addAction("file-edit", "Edit composer draft in Obsidian", () => {
+      void this.plugin.editRuneDraftInObsidian(this);
+    });
   }
   getViewType() {
     return OPENCODE_WEB_VIEW_TYPE;
@@ -25309,8 +25459,42 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian6.ItemView {
     await this.connect();
   }
   async insertComposerText(text) {
+    var _a, _b;
     if (this.closing || !this.guest) return false;
+    const viaPlugin = await ((_b = (_a = this.adapter).insertText) == null ? void 0 : _b.call(_a, text));
+    if (viaPlugin) return true;
     return insertTextIntoRuneComposer(this.guest, text);
+  }
+  async insertFileReference(reference) {
+    var _a, _b;
+    if (this.closing || !this.guest) return false;
+    const attached = await ((_b = (_a = this.adapter).insertDraftContext) == null ? void 0 : _b.call(_a, {
+      filePath: reference.filePath,
+      lineStart: reference.lineStart,
+      lineEnd: reference.lineEnd,
+      text: reference.selectedText,
+      partialLine: reference.partialLine
+    }));
+    return Boolean(attached);
+  }
+  createDraftOrigin() {
+    var _a, _b, _c;
+    const bridge = this.plugin.getRuneGuiBridge();
+    if (this.closing || !this.guest || !bridge || !bridge.isConnected()) return null;
+    const expectedGeneration = this.connectionGeneration;
+    return {
+      leaf: this.leaf,
+      sessionId: (_a = this.trackedSessionId) != null ? _a : this.targetSessionId,
+      directory: (_c = (_b = this.targetDirectory) != null ? _b : this.plugin.settings.defaultWorkingDirectory) != null ? _c : this.plugin.vaultRoot,
+      isCurrent: () => !this.closing && this.connectionGeneration === expectedGeneration && Boolean(this.guest) && bridge.isConnected(),
+      getDraft: () => bridge.getDraft(),
+      setDraft: (text, expectedSessionId) => bridge.setDraft(text, { expectedSessionId, focus: true }),
+      revealOrigin: async () => {
+        await this.app.workspace.revealLeaf(this.leaf);
+        this.app.workspace.setActiveLeaf(this.leaf, { focus: true });
+        this.focusWebView();
+      }
+    };
   }
   async onOpen() {
     this.closing = false;
@@ -25391,11 +25575,31 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian6.ItemView {
       if (dropped.length === 0) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      const fileItems = dropped.filter((item) => !item.endsWith("/"));
+      const folderItems = dropped.filter((item) => item.endsWith("/"));
       const formatted = dropped.map((item) => {
         if (item.endsWith("/")) return item;
         return /\s/.test(item) ? JSON.stringify(item) : `@${item}`;
       }).join(" ");
       void (async () => {
+        var _a, _b;
+        const bridge = this.plugin.getRuneGuiBridge();
+        if ((bridge == null ? void 0 : bridge.isConnected()) && fileItems.length > 0) {
+          let attachedAll = true;
+          for (const fileItem of fileItems) {
+            const attached = await ((_b = (_a = this.adapter).insertDraftContext) == null ? void 0 : _b.call(_a, { filePath: fileItem }));
+            if (!attached) {
+              attachedAll = false;
+              break;
+            }
+          }
+          if (attachedAll) {
+            if (folderItems.length > 0) {
+              await this.insertComposerText(` ${folderItems.join(" ")} `);
+            }
+            return;
+          }
+        }
         const inserted = await this.insertComposerText(` ${formatted} `);
         if (inserted) return;
         try {
@@ -25582,6 +25786,7 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian6.ItemView {
     this.activeService = service;
     this.activeStatePath = statePath;
     this.trackedSessionId = sessionId;
+    this.plugin.setRuneGuiBridgeAllowedOrigin(service.url);
     this.watchServiceState(statePath);
     const isDark = this.isDarkTheme();
     const url = buildRuneWebUrl({
@@ -25664,8 +25869,8 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian6.ItemView {
   watchServiceState(statePath) {
     this.stopServiceWatcher();
     if (!statePath) return;
-    const directory = path10.dirname(statePath);
-    const fileName = path10.basename(statePath);
+    const directory = path11.dirname(statePath);
+    const fileName = path11.basename(statePath);
     try {
       this.serviceWatcher = fs7.watch(directory, (_eventType, changed) => {
         if (changed && changed !== fileName) return;
@@ -25734,7 +25939,7 @@ var import_obsidian7 = require("obsidian");
 // src/modules/noteSessionAttribution.ts
 var import_node_fs4 = require("node:fs");
 var http2 = __toESM(require("node:http"));
-var path11 = __toESM(require("node:path"));
+var path12 = __toESM(require("node:path"));
 
 // src/modules/sessionErrors.ts
 function sessionListErrorMessage(error) {
@@ -25763,7 +25968,7 @@ var SAFE_SERVICE_SESSION_ID_RE = /^[a-zA-Z0-9._:-]+$/;
 function shouldPreferServiceHttp(opencodePath) {
   const trimmed = opencodePath.trim();
   if (!trimmed) return true;
-  const base = path11.basename(trimmed.replace(/\\/g, "/")).replace(/\.(?:exe|cmd|bat|ps1)$/i, "").toLowerCase();
+  const base = path12.basename(trimmed.replace(/\\/g, "/")).replace(/\.(?:exe|cmd|bat|ps1)$/i, "").toLowerCase();
   return DEFAULT_OPENCODE_BASENAMES.has(base);
 }
 var ServiceFirstNoteAttributionSource = class {
@@ -25905,7 +26110,7 @@ function canonicalizeFilePath(filePath, baseDirectory, options = {}) {
   var _a, _b;
   const platform = (_a = options.platform) != null ? _a : process.platform;
   const isWindows = platform === "win32";
-  const pathApi2 = isWindows ? path11.win32 : path11.posix;
+  const pathApi2 = isWindows ? path12.win32 : path12.posix;
   const realpath = (_b = options.realpath) != null ? _b : defaultRealpath;
   const trimmed = filePath.trim();
   const normalizedInput = isWindows ? trimmed.replace(/\//g, "\\") : trimmed.replace(/\\/g, "/");
@@ -25917,7 +26122,7 @@ function canonicalizeFilePath(filePath, baseDirectory, options = {}) {
 function directoriesOverlap(left, right, options = {}) {
   var _a;
   const platform = (_a = options.platform) != null ? _a : process.platform;
-  const pathApi2 = platform === "win32" ? path11.win32 : path11.posix;
+  const pathApi2 = platform === "win32" ? path12.win32 : path12.posix;
   const leftCanonical = canonicalizeFilePath(left, void 0, options);
   const rightCanonical = canonicalizeFilePath(right, void 0, options);
   const isSameOrInside2 = (parent, candidate) => {
@@ -27333,12 +27538,12 @@ var import_child_process2 = require("child_process");
 var import_obsidian10 = require("obsidian");
 var fs9 = __toESM(require("fs"));
 var os8 = __toESM(require("os"));
-var path13 = __toESM(require("path"));
+var path14 = __toESM(require("path"));
 
 // src/pty/windowsNodePty.ts
 var fs8 = __toESM(require("node:fs"));
 var os7 = __toESM(require("node:os"));
-var path12 = __toESM(require("node:path"));
+var path13 = __toESM(require("node:path"));
 var import_node_zlib = require("node:zlib");
 
 // src/pty/windowsNodePtyX64.ts
@@ -27354,14 +27559,14 @@ function materializeWindowsNodePty(architecture) {
   if (existing) return existing;
   const archive = architecture === "arm64" ? WINDOWS_NODE_PTY_ARM64 : WINDOWS_NODE_PTY_X64;
   const files = JSON.parse((0, import_node_zlib.gunzipSync)(Buffer.from(archive, "base64")).toString("utf8"));
-  const directory = fs8.mkdtempSync(path12.join(os7.tmpdir(), "obsidian-opencode-node-pty-"));
-  for (const [relative4, contents] of Object.entries(files)) {
-    const target = path12.resolve(directory, relative4);
-    if (path12.relative(directory, target).startsWith("..") || path12.isAbsolute(relative4)) throw new Error("Invalid PTY asset path");
-    fs8.mkdirSync(path12.dirname(target), { recursive: true });
+  const directory = fs8.mkdtempSync(path13.join(os7.tmpdir(), "obsidian-opencode-node-pty-"));
+  for (const [relative5, contents] of Object.entries(files)) {
+    const target = path13.resolve(directory, relative5);
+    if (path13.relative(directory, target).startsWith("..") || path13.isAbsolute(relative5)) throw new Error("Invalid PTY asset path");
+    fs8.mkdirSync(path13.dirname(target), { recursive: true });
     fs8.writeFileSync(target, Buffer.from(contents, "base64"), { flag: "wx", mode: 384 });
   }
-  const entry = path12.join(directory, "lib", "index.js");
+  const entry = path13.join(directory, "lib", "index.js");
   materialized.set(architecture, entry);
   return entry;
 }
@@ -27554,8 +27759,8 @@ process.on("SIGTERM", () => {
 var materializedWindowsPtyJobHost = null;
 function materializeWindowsPtyJobHost() {
   if (materializedWindowsPtyJobHost) return materializedWindowsPtyJobHost;
-  const directory = fs9.mkdtempSync(path13.join(os8.tmpdir(), "obsidian-opencode-job-"));
-  const executable = path13.join(directory, "windows-pty-job-host.exe");
+  const directory = fs9.mkdtempSync(path14.join(os8.tmpdir(), "obsidian-opencode-job-"));
+  const executable = path14.join(directory, "windows-pty-job-host.exe");
   fs9.writeFileSync(executable, Buffer.from(WINDOWS_PTY_JOB_HOST_BASE64, "base64"), { flag: "wx", mode: 448 });
   materializedWindowsPtyJobHost = executable;
   return executable;
@@ -27575,30 +27780,30 @@ function unixTerminalSize(terminal) {
 }
 function childExit(child) {
   if (!child || !child.pid || child.exitCode != null || child.signalCode != null) return Promise.resolve();
-  return new Promise((resolve5) => {
+  return new Promise((resolve7) => {
     const finish = () => {
       child.removeListener("exit", finish);
-      resolve5();
+      resolve7();
     };
     child.once("exit", finish);
   });
 }
 function childClose(child) {
   if (!child.pid || child.exitCode != null || child.signalCode != null) return Promise.resolve();
-  return new Promise((resolve5) => {
-    child.once("close", resolve5);
+  return new Promise((resolve7) => {
+    child.once("close", resolve7);
   });
 }
 function withTimeout(promise, timeoutMs) {
-  return new Promise((resolve5) => {
+  return new Promise((resolve7) => {
     const timeoutWindow = window;
-    const timeout = timeoutWindow.setTimeout(() => resolve5(null), timeoutMs);
+    const timeout = timeoutWindow.setTimeout(() => resolve7(null), timeoutMs);
     promise.then((value) => {
       timeoutWindow.clearTimeout(timeout);
-      resolve5(value);
+      resolve7(value);
     }, () => {
       timeoutWindow.clearTimeout(timeout);
-      resolve5(null);
+      resolve7(null);
     });
   });
 }
@@ -27805,7 +28010,7 @@ Error: ${err.message}\r
       if (this.backend === 1 /* WindowsConPty */ && ptyProcess.pid) {
         const ptyExited = childExit(ptyProcess);
         const jobExited = childExit(windowsJobProcess);
-        const taskkillSucceeded = await new Promise((resolve5) => {
+        const taskkillSucceeded = await new Promise((resolve7) => {
           const timeoutWindow = window;
           let settled = false;
           let taskkill = null;
@@ -27814,7 +28019,7 @@ Error: ${err.message}\r
             settled = true;
             timeoutWindow.clearTimeout(timeout);
             if (!succeeded) taskkill == null ? void 0 : taskkill.kill();
-            resolve5(succeeded);
+            resolve7(succeeded);
           };
           const timeout = timeoutWindow.setTimeout(() => finish(false), 5e3);
           try {
@@ -27914,7 +28119,7 @@ var PtySessionRegistry = class {
 
 // src/modules/opencodeStatus.ts
 var import_node_fs5 = require("node:fs");
-var path14 = __toESM(require("node:path"));
+var path15 = __toESM(require("node:path"));
 var OpencodeActivitySource = class {
   constructor(client, scopeDirectory) {
     this.client = client;
@@ -27999,12 +28204,12 @@ function canonicalPath(value) {
   try {
     return import_node_fs5.realpathSync.native(value);
   } catch (e) {
-    return path14.resolve(value);
+    return path15.resolve(value);
   }
 }
 function isSameOrInside(parent, candidate) {
-  const relative4 = path14.relative(canonicalPath(parent), canonicalPath(candidate));
-  return relative4 === "" || !relative4.startsWith(`..${path14.sep}`) && relative4 !== ".." && !path14.isAbsolute(relative4);
+  const relative5 = path15.relative(canonicalPath(parent), canonicalPath(candidate));
+  return relative5 === "" || !relative5.startsWith(`..${path15.sep}`) && relative5 !== ".." && !path15.isAbsolute(relative5);
 }
 var OpencodeStatusTracker = class {
   constructor() {
@@ -28013,7 +28218,7 @@ var OpencodeStatusTracker = class {
   }
   get status() {
     if (this.activeFile && this.sessions.some((session) => session.files.some((file) => {
-      const absoluteFile = path14.isAbsolute(file) ? path14.normalize(file) : path14.resolve(session.directory, file);
+      const absoluteFile = path15.isAbsolute(file) ? path15.normalize(file) : path15.resolve(session.directory, file);
       return canonicalPath(absoluteFile) === canonicalPath(this.activeFile);
     }))) {
       return { kind: "touched", tooltip: "OpenCode changed this note" };
@@ -28158,8 +28363,1432 @@ function installCanvasFontTrim(target = defaultCanvasFontTarget()) {
   return restoreWhenUnused(target, setter);
 }
 
+// src/modules/runeGuiBridge.ts
+var import_node_crypto3 = require("node:crypto");
+var http3 = __toESM(require("node:http"));
+var import_node_timers2 = require("node:timers");
+var MAX_BODY_BYTES = 5 * 1024 * 1024;
+var LONG_POLL_MS = 15e3;
+var CONNECTION_STALE_MS = 45e3;
+function isRecord4(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function safeTokenEquals(actual, expected) {
+  if (!actual || !expected) return false;
+  const left = Buffer.from(actual, "utf8");
+  const right = Buffer.from(expected, "utf8");
+  if (left.length !== right.length) return false;
+  return (0, import_node_crypto3.timingSafeEqual)(left, right);
+}
+function readRequestBody(req) {
+  return new Promise((resolve7, reject) => {
+    const chunks = [];
+    let total = 0;
+    let tooLarge = false;
+    req.on("data", (chunk) => {
+      if (tooLarge) return;
+      const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+      total += buf.length;
+      if (total > MAX_BODY_BYTES) {
+        tooLarge = true;
+        reject(new Error("Request body too large."));
+        return;
+      }
+      chunks.push(buf);
+    });
+    req.on("end", () => {
+      if (!tooLarge) {
+        resolve7(Buffer.concat(chunks).toString("utf8"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+var RuneGuiBridge = class {
+  constructor(callbacks = {}) {
+    this.server = null;
+    this.port = 0;
+    this.token = "";
+    this.allowedOrigin = null;
+    this.status = "stopped";
+    this.lastContactAt = 0;
+    this.pluginVersion = null;
+    this.commandQueue = [];
+    this.pendingCommands = /* @__PURE__ */ new Map();
+    this.pollWaiters = [];
+    this.callbacks = callbacks;
+  }
+  getPort() {
+    return this.port;
+  }
+  getToken() {
+    return this.token;
+  }
+  getPluginVersion() {
+    return this.pluginVersion;
+  }
+  setAllowedOrigin(origin) {
+    if (!origin) {
+      this.allowedOrigin = null;
+      return;
+    }
+    try {
+      const parsed = new URL(origin);
+      this.allowedOrigin = isLoopbackHttpUrl(parsed.origin) ? parsed.origin : null;
+    } catch (e) {
+      this.allowedOrigin = null;
+    }
+  }
+  getStatus() {
+    if (this.status === "connected" && this.lastContactAt > 0 && Date.now() - this.lastContactAt > CONNECTION_STALE_MS) {
+      this.updateStatus("waiting");
+    }
+    return this.status;
+  }
+  isConnected() {
+    return this.getStatus() === "connected";
+  }
+  async start() {
+    if (this.server && this.port > 0) {
+      return { port: this.port, token: this.token };
+    }
+    this.token = (0, import_node_crypto3.randomBytes)(32).toString("hex");
+    const server = http3.createServer((req, res) => {
+      void this.handleRequest(req, res);
+    });
+    await new Promise((resolve7, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => {
+        server.removeListener("error", reject);
+        resolve7();
+      });
+    });
+    const address = server.address();
+    if (!address || typeof address === "string") {
+      server.close();
+      throw new Error("Could not bind Rune GUI bridge to loopback port.");
+    }
+    this.server = server;
+    this.port = address.port;
+    this.updateStatus("waiting");
+    return { port: this.port, token: this.token };
+  }
+  async stop() {
+    const server = this.server;
+    this.server = null;
+    this.port = 0;
+    this.token = "";
+    this.lastContactAt = 0;
+    this.pluginVersion = null;
+    for (const waiter of this.pollWaiters.splice(0)) {
+      (0, import_node_timers2.clearTimeout)(waiter.timer);
+      try {
+        waiter.res.writeHead(200, this.corsHeaders(waiter.origin));
+        waiter.res.end(JSON.stringify({ commands: [] }));
+      } catch (e) {
+      }
+    }
+    for (const [id, pending] of this.pendingCommands.entries()) {
+      (0, import_node_timers2.clearTimeout)(pending.timer);
+      pending.reject(new Error("Rune GUI bridge stopped."));
+      this.pendingCommands.delete(id);
+    }
+    this.commandQueue = [];
+    this.updateStatus("stopped");
+    if (server) {
+      await new Promise((resolve7) => {
+        server.close(() => resolve7());
+      });
+    }
+  }
+  async sendCommand(type, payload = {}, timeoutMs = 4e3) {
+    if (!this.server || !this.isConnected()) {
+      throw new Error("Rune GUI plugin is not connected.");
+    }
+    const id = (0, import_node_crypto3.randomUUID)();
+    return new Promise((resolve7, reject) => {
+      const timer = (0, import_node_timers2.setTimeout)(() => {
+        this.pendingCommands.delete(id);
+        reject(new Error(`Timed out waiting for Rune GUI plugin (${type}).`));
+      }, timeoutMs);
+      this.pendingCommands.set(id, {
+        resolve: (data) => resolve7(data),
+        reject,
+        timer
+      });
+      this.commandQueue.push({ id, type, payload });
+      this.flushPollWaiters();
+    });
+  }
+  async getDraft() {
+    return this.sendCommand("get-draft", {});
+  }
+  async setDraft(text, options = {}) {
+    var _a;
+    return this.sendCommand("set-draft", {
+      text,
+      expectedSessionId: (_a = options.expectedSessionId) != null ? _a : void 0,
+      focus: options.focus !== false
+    });
+  }
+  async insertText(text, focus = true) {
+    const res = await this.sendCommand("insert-text", { text, focus });
+    return Boolean(res == null ? void 0 : res.inserted);
+  }
+  async attachFile(spec) {
+    const res = await this.sendCommand("attach-file", { ...spec });
+    return typeof (res == null ? void 0 : res.attachmentId) === "string" && res.attachmentId ? res.attachmentId : null;
+  }
+  async attachQuote(spec) {
+    const res = await this.sendCommand("attach-quote", { ...spec });
+    return Boolean(res == null ? void 0 : res.attached);
+  }
+  updateStatus(next) {
+    var _a, _b;
+    if (this.status === next) return;
+    this.status = next;
+    (_b = (_a = this.callbacks).onStatusChanged) == null ? void 0 : _b.call(_a, next);
+  }
+  resolveValidOrigin(rawOrigin) {
+    if (!rawOrigin) return null;
+    let origin;
+    try {
+      origin = new URL(rawOrigin).origin;
+    } catch (e) {
+      return null;
+    }
+    if (!isLoopbackHttpUrl(origin)) return null;
+    if (this.allowedOrigin && origin !== this.allowedOrigin) return null;
+    return origin;
+  }
+  corsHeaders(origin) {
+    const headers = {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      Vary: "Origin"
+    };
+    if (origin) {
+      headers["Access-Control-Allow-Origin"] = origin;
+      headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
+      headers["Access-Control-Allow-Headers"] = "Content-Type, X-Obsidian-Token";
+      headers["Access-Control-Max-Age"] = "600";
+    }
+    return headers;
+  }
+  sendJson(res, statusCode, body, origin) {
+    res.writeHead(statusCode, this.corsHeaders(origin));
+    res.end(JSON.stringify(body));
+  }
+  async handleRequest(req, res) {
+    const rawOrigin = typeof req.headers.origin === "string" ? req.headers.origin : void 0;
+    const validOrigin = this.resolveValidOrigin(rawOrigin);
+    if (rawOrigin && !validOrigin) {
+      this.sendJson(res, 403, { error: "Origin not allowed." }, null);
+      return;
+    }
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, this.corsHeaders(validOrigin));
+      res.end();
+      return;
+    }
+    const headerToken = typeof req.headers["x-obsidian-token"] === "string" ? req.headers["x-obsidian-token"] : "";
+    if (!safeTokenEquals(headerToken, this.token)) {
+      this.sendJson(res, 401, { error: "Unauthorized." }, validOrigin);
+      return;
+    }
+    const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+    this.lastContactAt = Date.now();
+    this.updateStatus("connected");
+    if (req.method === "GET" && pathname === "/poll") {
+      this.handlePoll(req, res, validOrigin);
+      return;
+    }
+    if (req.method === "POST" && pathname === "/event") {
+      await this.handleEvent(req, res, validOrigin);
+      return;
+    }
+    if (req.method === "POST" && pathname === "/result") {
+      await this.handleResult(req, res, validOrigin);
+      return;
+    }
+    this.sendJson(res, 404, { error: "Not found." }, validOrigin);
+  }
+  handlePoll(req, res, origin) {
+    if (this.commandQueue.length > 0) {
+      const commands = this.commandQueue.splice(0, 8);
+      this.sendJson(res, 200, { commands }, origin);
+      return;
+    }
+    const waiter = {
+      res,
+      origin,
+      timer: (0, import_node_timers2.setTimeout)(() => {
+        this.removeWaiter(waiter);
+        this.sendJson(res, 200, { commands: [] }, origin);
+      }, LONG_POLL_MS)
+    };
+    req.on("close", () => {
+      this.removeWaiter(waiter);
+    });
+    this.pollWaiters.push(waiter);
+  }
+  removeWaiter(target) {
+    const idx = this.pollWaiters.indexOf(target);
+    if (idx >= 0) {
+      (0, import_node_timers2.clearTimeout)(target.timer);
+      this.pollWaiters.splice(idx, 1);
+    }
+  }
+  flushPollWaiters() {
+    while (this.commandQueue.length > 0 && this.pollWaiters.length > 0) {
+      const waiter = this.pollWaiters.shift();
+      (0, import_node_timers2.clearTimeout)(waiter.timer);
+      const commands = this.commandQueue.splice(0, 8);
+      try {
+        this.sendJson(waiter.res, 200, { commands }, waiter.origin);
+      } catch (e) {
+        this.commandQueue.unshift(...commands);
+      }
+    }
+  }
+  async handleEvent(req, res, origin) {
+    var _a, _b, _c, _d, _e, _f;
+    let parsed;
+    try {
+      const raw = await readRequestBody(req);
+      parsed = raw ? JSON.parse(raw) : {};
+    } catch (error) {
+      this.sendJson(res, 400, { error: error instanceof Error ? error.message : "Invalid JSON." }, origin);
+      return;
+    }
+    if (!isRecord4(parsed) || typeof parsed.type !== "string") {
+      this.sendJson(res, 400, { error: "Missing event type." }, origin);
+      return;
+    }
+    if (parsed.type === "ready") {
+      if (typeof parsed.pluginVersion === "string") {
+        this.pluginVersion = parsed.pluginVersion;
+      }
+      this.sendJson(res, 200, { ok: true }, origin);
+      return;
+    }
+    if (parsed.type === "open-link" && typeof parsed.href === "string") {
+      const event = {
+        href: parsed.href,
+        base: typeof parsed.base === "string" ? parsed.base : void 0,
+        sessionId: typeof parsed.sessionId === "string" ? parsed.sessionId : null,
+        directory: typeof parsed.directory === "string" ? parsed.directory : null,
+        background: Boolean(parsed.background)
+      };
+      this.sendJson(res, 200, { ok: true }, origin);
+      void ((_b = (_a = this.callbacks).onOpenLink) == null ? void 0 : _b.call(_a, event));
+      return;
+    }
+    if (parsed.type === "edit-draft-requested" && typeof parsed.text === "string") {
+      const event = {
+        sessionId: typeof parsed.sessionId === "string" ? parsed.sessionId : null,
+        directory: typeof parsed.directory === "string" ? parsed.directory : null,
+        text: parsed.text
+      };
+      this.sendJson(res, 200, { ok: true }, origin);
+      void ((_d = (_c = this.callbacks).onEditDraftRequested) == null ? void 0 : _d.call(_c, event));
+      return;
+    }
+    if (parsed.type === "theme-changed") {
+      this.sendJson(res, 200, { ok: true }, origin);
+      (_f = (_e = this.callbacks).onThemeChanged) == null ? void 0 : _f.call(_e, {
+        themeId: typeof parsed.themeId === "string" ? parsed.themeId : null,
+        scheme: typeof parsed.scheme === "string" ? parsed.scheme : null
+      });
+      return;
+    }
+    this.sendJson(res, 200, { ok: true }, origin);
+  }
+  async handleResult(req, res, origin) {
+    let parsed;
+    try {
+      const raw = await readRequestBody(req);
+      parsed = raw ? JSON.parse(raw) : {};
+    } catch (error) {
+      this.sendJson(res, 400, { error: error instanceof Error ? error.message : "Invalid JSON." }, origin);
+      return;
+    }
+    if (!isRecord4(parsed) || typeof parsed.id !== "string") {
+      this.sendJson(res, 400, { error: "Missing command id." }, origin);
+      return;
+    }
+    const pending = this.pendingCommands.get(parsed.id);
+    if (pending) {
+      this.pendingCommands.delete(parsed.id);
+      (0, import_node_timers2.clearTimeout)(pending.timer);
+      if (parsed.ok === true) {
+        pending.resolve(parsed.data);
+      } else {
+        pending.reject(new Error(typeof parsed.error === "string" ? parsed.error : "Rune GUI plugin command failed."));
+      }
+    }
+    this.sendJson(res, 200, { ok: true }, origin);
+  }
+};
+
+// src/modules/runeGuiRegistration.ts
+var fs10 = __toESM(require("node:fs"));
+var path16 = __toESM(require("node:path"));
+
+// src/modules/runeGuiPluginFiles.ts
+var RUNE_GUI_PLUGIN_ID = "obsidian-opencode";
+var RUNE_GUI_PLUGIN_NAME = "Obsidian OpenCode";
+var RUNE_GUI_PLUGIN_VERSION = "1.0.0";
+var RUNE_GUI_PLUGIN_CONTRACT = "1.23";
+var PACKAGE_JSON = JSON.stringify(
+  {
+    name: "obsidian-opencode-gui",
+    version: RUNE_GUI_PLUGIN_VERSION,
+    type: "module",
+    exports: {
+      "./gui-experimental": "./gui/plugin.toml"
+    }
+  },
+  null,
+  2
+) + "\n";
+var PLUGIN_TOML = [
+  `id = "${RUNE_GUI_PLUGIN_ID}"`,
+  `name = "${RUNE_GUI_PLUGIN_NAME}"`,
+  `version = "${RUNE_GUI_PLUGIN_VERSION}"`,
+  `contract = "${RUNE_GUI_PLUGIN_CONTRACT}"`,
+  `entry = "init.js"`,
+  `capabilities = ["network"]`,
+  ""
+].join("\n");
+var INIT_JS = `import { defineWindow } from "@opencode/plugin";
+import * as ui from "@opencode/ui";
+
+const MARKDOWN_HREF_RE = /\\.(?:md|markdown)(?::\\d+(?::\\d+)?)?(?:#.*)?$/i;
+const EXTERNAL_SCHEME_RE = /^(?:https?|mailto|obsidian|vscode|cursor):/i;
+
+function isObsidianMarkdownHref(rawHref) {
+  if (typeof rawHref !== "string") return false;
+  const trimmed = rawHref.trim();
+  if (!trimmed) return false;
+  if (EXTERNAL_SCHEME_RE.test(trimmed)) return false;
+  if (trimmed.startsWith("file://")) {
+    const clean = trimmed.slice("file://".length).split("?")[0];
+    return MARKDOWN_HREF_RE.test(clean);
+  }
+  const withoutQuery = trimmed.split("?")[0];
+  return MARKDOWN_HREF_RE.test(withoutQuery);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseResponseJson(res) {
+  if (!res) return null;
+  if (typeof res === "string") {
+    try { return JSON.parse(res); } catch (_) { return null; }
+  }
+  const text = typeof res.text === "string"
+    ? res.text
+    : (typeof res.body === "string" ? res.body : "");
+  if (text) {
+    try { return JSON.parse(text); } catch (_) { return null; }
+  }
+  if (res.json && typeof res.json === "object") {
+    return res.json;
+  }
+  return null;
+}
+
+function normalizeSlashes(p) {
+  return typeof p === "string" ? p.replace(/\\\\/g, "/") : "";
+}
+
+function safeRoutedSession(Sessions) {
+  try {
+    const routed = Sessions && typeof Sessions.Routed === "function" ? Sessions.Routed() : null;
+    if (!routed || typeof routed !== "object") return { sessionId: null, directory: null };
+    return {
+      sessionId: typeof routed.id === "string" ? routed.id : null,
+      directory: typeof routed.directory === "string" ? routed.directory : null,
+    };
+  } catch (_) {
+    return { sessionId: null, directory: null };
+  }
+}
+
+function findMatchingFilePanel(Layout, Workspace, directory, filePath) {
+  if (!Layout || typeof Layout.StoredPanels !== "function") return null;
+  let panels;
+  try {
+    panels = Layout.StoredPanels();
+  } catch (_) {
+    return null;
+  }
+  if (!Array.isArray(panels) || panels.length === 0) return null;
+  const candidates = new Set();
+  const normPath = normalizeSlashes(filePath);
+  if (normPath) {
+    candidates.add("file://" + normPath);
+    candidates.add("file://" + normPath.replace(/^\\/+/, ""));
+  }
+  if (directory && normPath) {
+    const normDir = normalizeSlashes(directory).replace(/\\/+$/, "");
+    if (normPath.startsWith(normDir + "/")) {
+      candidates.add("file://" + normPath.slice(normDir.length + 1));
+    }
+    try {
+      if (Workspace && typeof Workspace.Relative === "function") {
+        const rel = normalizeSlashes(Workspace.Relative(directory, filePath));
+        if (rel) candidates.add("file://" + rel.replace(/^\\/+/, ""));
+      }
+    } catch (_) {}
+  }
+  for (const panelId of panels) {
+    if (typeof panelId === "string" && candidates.has(panelId)) {
+      return panelId;
+    }
+  }
+  return null;
+}
+
+export default defineWindow((ctx) => {
+  const Http = ctx.GetService("Http");
+  const Composer = ctx.GetService("Composer");
+  const Sessions = ctx.GetService("Sessions");
+  const Theme = ctx.GetService("Theme");
+  const Toast = ctx.GetService("Toast");
+  const Layout = ctx.GetService("Layout");
+  const Workspace = ctx.GetService("Workspace");
+
+  const opts = ctx.options && typeof ctx.options === "object" ? ctx.options : {};
+  const bridgePort = Number(opts.bridgePort || 0);
+  const token = typeof opts.token === "string" ? opts.token : "";
+
+  if (!Number.isInteger(bridgePort) || bridgePort <= 0 || bridgePort > 65535 || !token) {
+    return;
+  }
+
+  const baseUrl = "http://127.0.0.1:" + String(bridgePort);
+  const authHeaders = {
+    "X-Obsidian-Token": token,
+    "Content-Type": "application/json",
+  };
+
+  let disposed = false;
+  if (ctx.Disposing && typeof ctx.Disposing.Connect === "function") {
+    ctx.Disposing.Connect(() => {
+      disposed = true;
+    });
+  }
+
+  async function postEvent(payload) {
+    if (disposed) return false;
+    try {
+      const res = await Http.FetchAsync({
+        url: baseUrl + "/event",
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify(payload),
+        timeout: 5,
+      });
+      return Boolean(res && res.ok);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function postResult(id, ok, data, error) {
+    if (disposed) return;
+    try {
+      await Http.FetchAsync({
+        url: baseUrl + "/result",
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ id, ok, data, error }),
+        timeout: 5,
+      });
+    } catch (_) {
+      // Ignore transient bridge disconnect during teardown.
+    }
+  }
+
+  // 1a. Intercept inline Markdown link clicks and route them to Obsidian's native editor.
+  ctx.AddLinkHandler({
+    id: "obsidian-markdown-links",
+    priority: 1000,
+    match: (link) => Boolean(link && isObsidianMarkdownHref(link.href)),
+    exists: (link) => Boolean(link && isObsidianMarkdownHref(link.href)),
+    open: (link) => {
+      const routed = safeRoutedSession(Sessions);
+      void postEvent({
+        type: "open-link",
+        href: link.href,
+        base: typeof link.base === "string" ? link.base : undefined,
+        sessionId: typeof link.sessionId === "string" ? link.sessionId : routed.sessionId,
+        directory: routed.directory,
+        background: Boolean(link.background),
+      });
+      return true;
+    },
+  });
+
+  // 1b. Intercept Markdown files opened in Rune's file viewer (file tree, tool cards, changes).
+  let lastViewerKey = "";
+  let lastViewerAt = 0;
+  function openFileFromViewer(props, force) {
+    if (!props || typeof props.path !== "string" || !props.path.trim()) return;
+    const routed = safeRoutedSession(Sessions);
+    const directory = typeof props.directory === "string" && props.directory ? props.directory : routed.directory;
+    const sessionId = typeof props.sessionId === "string" && props.sessionId ? props.sessionId : routed.sessionId;
+    const key = String(sessionId || "") + "|" + props.path;
+    const now = Date.now();
+    if (!force && key === lastViewerKey && now - lastViewerAt < 800) {
+      return;
+    }
+    lastViewerKey = key;
+    lastViewerAt = now;
+    void postEvent({
+      type: "open-link",
+      href: props.path,
+      sessionId,
+      directory,
+      background: false,
+    });
+    if (!force && Layout && typeof Layout.ClosePanel === "function") {
+      setTimeout(() => {
+        if (disposed) return;
+        const panelId = findMatchingFilePanel(Layout, Workspace, directory, props.path);
+        if (panelId) {
+          try {
+            Layout.ClosePanel(panelId);
+          } catch (_) {}
+        }
+      }, 0);
+    }
+  }
+
+  if (typeof ctx.AddFileViewer === "function") {
+    ctx.AddFileViewer({
+      id: "obsidian-markdown-viewer",
+      title: "Obsidian",
+      extensions: ["md", "markdown"],
+      render: (_renderCtx, props) => {
+        openFileFromViewer(props, false);
+        const label = props && typeof props.path === "string" ? props.path : "Markdown note";
+        if (ui && typeof ui.col === "function" && typeof ui.text === "function" && typeof ui.button === "function") {
+          return ui.col({ gap: 8, padding: 16 }, [
+            ui.text("Opened in Obsidian: " + label),
+            ui.button("Open in Obsidian", {
+              onClick: () => openFileFromViewer(props, true),
+            }),
+          ]);
+        }
+        return ui && typeof ui.text === "function" ? ui.text("Opened in Obsidian: " + label) : null;
+      },
+    });
+  }
+
+  // 2. Expose native "Edit draft in Obsidian" trigger from Rune's command palette & composer pill.
+  function requestObsidianDraftEdit(explicitSessionId, explicitDirectory) {
+    const routed = safeRoutedSession(Sessions);
+    const active = Composer && typeof Composer.Active === "function" ? Boolean(Composer.Active()) : false;
+    if (!active) {
+      try {
+        Toast && Toast.Show && Toast.Show({ message: "Open a session composer first to edit a draft in Obsidian." });
+      } catch (_) {}
+      return;
+    }
+    const text = typeof Composer.Text === "function" ? String(Composer.Text() || "") : "";
+    const directory = explicitDirectory
+      || (typeof Composer.Directory === "function" ? Composer.Directory() : null)
+      || routed.directory;
+    const sessionId = explicitSessionId || routed.sessionId;
+    void postEvent({
+      type: "edit-draft-requested",
+      sessionId,
+      directory,
+      text,
+    });
+  }
+
+  if (typeof ctx.AddCommand === "function") {
+    ctx.AddCommand({
+      id: "edit-draft-in-obsidian",
+      title: "Obsidian: Edit composer draft in Obsidian",
+      run: () => requestObsidianDraftEdit(null, null),
+    });
+  }
+
+  if (typeof ctx.AddComposerPill === "function") {
+    ctx.AddComposerPill({
+      id: "edit-in-obsidian",
+      order: 90,
+      show: () => ({
+        label: "Obsidian draft",
+        title: "Edit composer draft in Obsidian",
+      }),
+      run: (props) => {
+        const sid = props && typeof props.sessionId === "string" ? props.sessionId : null;
+        const dir = props && typeof props.directory === "string" ? props.directory : null;
+        requestObsidianDraftEdit(sid, dir);
+      },
+    });
+  }
+
+  // 3. Observe manual theme switches for future #97 follow-Obsidian-theme coordination.
+  if (Theme && Theme.Changed) {
+    const subscribe = typeof Theme.Changed.Connect === "function"
+      ? Theme.Changed.Connect.bind(Theme.Changed)
+      : (typeof Theme.Changed.Subscribe === "function" ? Theme.Changed.Subscribe.bind(Theme.Changed) : null);
+    if (subscribe) {
+      try {
+        subscribe((info) => {
+          if (!info || typeof info !== "object") return;
+          void postEvent({
+            type: "theme-changed",
+            themeId: typeof info.id === "string" ? info.id : null,
+            scheme: typeof info.scheme === "string" ? info.scheme : null,
+          });
+        });
+      } catch (_) {
+        // Optional signal; never block core Links/Composer integration.
+      }
+    }
+  }
+
+  async function handleCommand(cmd) {
+    if (!cmd || typeof cmd.id !== "string" || typeof cmd.type !== "string") return;
+    const payload = cmd.payload && typeof cmd.payload === "object" ? cmd.payload : {};
+
+    try {
+      if (cmd.type === "ping") {
+        const routed = safeRoutedSession(Sessions);
+        await postResult(cmd.id, true, {
+          pluginVersion: "${RUNE_GUI_PLUGIN_VERSION}",
+          contract: "${RUNE_GUI_PLUGIN_CONTRACT}",
+          sessionId: routed.sessionId,
+          directory: routed.directory,
+          composerActive: Boolean(Composer && typeof Composer.Active === "function" && Composer.Active()),
+        });
+        return;
+      }
+
+      if (cmd.type === "get-draft") {
+        const active = Boolean(Composer && typeof Composer.Active === "function" && Composer.Active());
+        if (!active) {
+          await postResult(cmd.id, false, null, "No active Rune composer is open.");
+          return;
+        }
+        const routed = safeRoutedSession(Sessions);
+        const text = typeof Composer.Text === "function" ? String(Composer.Text() || "") : "";
+        const directory = (typeof Composer.Directory === "function" ? Composer.Directory() : null) || routed.directory;
+        await postResult(cmd.id, true, {
+          text,
+          sessionId: routed.sessionId,
+          directory,
+          isEmpty: typeof Composer.IsEmpty === "function" ? Boolean(Composer.IsEmpty()) : text.length === 0,
+        });
+        return;
+      }
+
+      if (cmd.type === "set-draft") {
+        const active = Boolean(Composer && typeof Composer.Active === "function" && Composer.Active());
+        if (!active) {
+          await postResult(cmd.id, false, null, "No active Rune composer is open.");
+          return;
+        }
+        const routed = safeRoutedSession(Sessions);
+        if (typeof payload.expectedSessionId === "string" && payload.expectedSessionId && routed.sessionId !== payload.expectedSessionId) {
+          await postResult(
+            cmd.id,
+            false,
+            null,
+            "Active Rune session changed (" + String(routed.sessionId || "none") + " != " + payload.expectedSessionId + ")."
+          );
+          return;
+        }
+        const nextText = typeof payload.text === "string" ? payload.text : "";
+        Composer.SetText(nextText);
+        if (payload.focus !== false && typeof Composer.Focus === "function") {
+          Composer.Focus();
+        }
+        // Rune commits SetText on the next frame; wait briefly and confirm readback.
+        await sleep(30);
+        const confirmed = typeof Composer.Text === "function" ? String(Composer.Text() || "") : nextText;
+        await postResult(cmd.id, true, {
+          text: confirmed,
+          matched: confirmed === nextText,
+          sessionId: routed.sessionId,
+        });
+        return;
+      }
+
+      if (cmd.type === "insert-text") {
+        const active = Boolean(Composer && typeof Composer.Active === "function" && Composer.Active());
+        if (!active) {
+          await postResult(cmd.id, false, null, "No active Rune composer is open.");
+          return;
+        }
+        const text = typeof payload.text === "string" ? payload.text : "";
+        Composer.InsertText(text);
+        if (payload.focus !== false && typeof Composer.Focus === "function") {
+          Composer.Focus();
+        }
+        await postResult(cmd.id, true, { inserted: true });
+        return;
+      }
+
+      if (cmd.type === "attach-file") {
+        const active = Boolean(Composer && typeof Composer.Active === "function" && Composer.Active());
+        if (!active || typeof Composer.AttachFile !== "function") {
+          await postResult(cmd.id, false, null, "Composer.AttachFile is unavailable.");
+          return;
+        }
+        const spec = {
+          path: String(payload.path || ""),
+          origin: typeof payload.origin === "string" ? payload.origin : "file",
+        };
+        if (typeof payload.startLine === "number") spec.startLine = payload.startLine;
+        if (typeof payload.stopLine === "number") spec.stopLine = payload.stopLine;
+        if (typeof payload.comment === "string") spec.comment = payload.comment;
+        if (typeof payload.preview === "string") spec.preview = payload.preview;
+        const attachmentId = Composer.AttachFile(spec);
+        if (!attachmentId) {
+          await postResult(cmd.id, false, null, "Rune did not accept the file attachment.");
+          return;
+        }
+        if (payload.focus !== false && typeof Composer.Focus === "function") {
+          Composer.Focus();
+        }
+        await postResult(cmd.id, true, { attachmentId });
+        return;
+      }
+
+      if (cmd.type === "attach-quote") {
+        const active = Boolean(Composer && typeof Composer.Active === "function" && Composer.Active());
+        if (!active || typeof Composer.AttachQuote !== "function") {
+          await postResult(cmd.id, false, null, "Composer.AttachQuote is unavailable.");
+          return;
+        }
+        Composer.AttachQuote({
+          text: String(payload.text || ""),
+          label: typeof payload.label === "string" ? payload.label : undefined,
+          source: typeof payload.source === "string" ? payload.source : undefined,
+          focus: payload.focus !== false,
+        });
+        await postResult(cmd.id, true, { attached: true });
+        return;
+      }
+
+      await postResult(cmd.id, false, null, "Unknown command: " + cmd.type);
+    } catch (err) {
+      await postResult(cmd.id, false, null, err && err.message ? String(err.message) : String(err));
+    }
+  }
+
+  async function runBridgeLoop() {
+    const routed = safeRoutedSession(Sessions);
+    await postEvent({
+      type: "ready",
+      pluginId: "${RUNE_GUI_PLUGIN_ID}",
+      pluginVersion: "${RUNE_GUI_PLUGIN_VERSION}",
+      contract: "${RUNE_GUI_PLUGIN_CONTRACT}",
+      sessionId: routed.sessionId,
+      directory: routed.directory,
+    });
+
+    let backoffMs = 250;
+    while (!disposed) {
+      try {
+        const res = await Http.FetchAsync({
+          url: baseUrl + "/poll",
+          method: "GET",
+          headers: { "X-Obsidian-Token": token },
+          timeout: 20,
+        });
+        if (!res || !res.ok) {
+          if (res && res.status === 401) {
+            // Token rotated (new Obsidian launch); stop polling until plugin reloads with fresh options.
+            return;
+          }
+          await sleep(backoffMs);
+          backoffMs = Math.min(backoffMs * 2, 5000);
+          continue;
+        }
+        backoffMs = 250;
+        const body = parseResponseJson(res);
+        const commands = body && Array.isArray(body.commands) ? body.commands : [];
+        for (const cmd of commands) {
+          if (disposed) return;
+          await handleCommand(cmd);
+        }
+      } catch (_) {
+        await sleep(backoffMs);
+        backoffMs = Math.min(backoffMs * 2, 5000);
+      }
+    }
+  }
+
+  void runBridgeLoop();
+
+  return () => {
+    disposed = true;
+  };
+});
+`;
+function buildRuneGuiPluginFiles() {
+  return {
+    "package.json": PACKAGE_JSON,
+    "gui/plugin.toml": PLUGIN_TOML,
+    "gui/init.js": INIT_JS
+  };
+}
+
+// src/modules/runeGuiRegistration.ts
+function isRecord5(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function resolveRuneGuiPaths(options) {
+  const pluginFolder = options.pluginId || "opencode";
+  const configDir = options.vaultConfigDir.trim();
+  if (!configDir) {
+    throw new Error("Vault configDir is required to locate the plugin directory.");
+  }
+  const pluginDir = path16.join(
+    options.vaultRoot,
+    configDir,
+    "plugins",
+    pluginFolder,
+    "rune-gui-plugin"
+  );
+  const configPath = path16.join(options.vaultRoot, ".opencode", "opencode.json");
+  return { pluginDir, configPath };
+}
+function writeFileIfChanged(filePath, content) {
+  try {
+    const existing = fs10.readFileSync(filePath, "utf8");
+    if (existing === content) return false;
+  } catch (e) {
+  }
+  fs10.mkdirSync(path16.dirname(filePath), { recursive: true });
+  fs10.writeFileSync(filePath, content, "utf8");
+  return true;
+}
+function materializeRuneGuiPluginFiles(pluginDir) {
+  const files = buildRuneGuiPluginFiles();
+  const entries = [
+    ["package.json", files["package.json"]],
+    ["gui/plugin.toml", files["gui/plugin.toml"]],
+    ["gui/init.js", files["gui/init.js"]]
+  ];
+  let anyChanged = false;
+  for (const [relativePath, content] of entries) {
+    const target = path16.join(pluginDir, relativePath);
+    if (writeFileIfChanged(target, content)) {
+      anyChanged = true;
+    }
+  }
+  return anyChanged;
+}
+function normalizePathForCompare(rawPath) {
+  const resolved = path16.resolve(rawPath);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+function isOurPluginEntry(entry, pluginDir) {
+  const target = normalizePathForCompare(pluginDir);
+  if (typeof entry === "string") {
+    return normalizePathForCompare(entry) === target;
+  }
+  if (isRecord5(entry) && typeof entry.package === "string" && entry.package.trim()) {
+    return normalizePathForCompare(entry.package) === target;
+  }
+  return false;
+}
+function readExistingConfigObject(configPath) {
+  if (!fs10.existsSync(configPath)) {
+    return { exists: false, raw: "", data: {} };
+  }
+  const raw = fs10.readFileSync(configPath, "utf8");
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { exists: true, raw, data: {} };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (error) {
+    throw new Error(
+      `Cannot update ${configPath} because it is not valid JSON: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  if (!isRecord5(parsed)) {
+    throw new Error(`Cannot update ${configPath} because its top-level value is not a JSON object.`);
+  }
+  return { exists: true, raw, data: parsed };
+}
+function registerRuneGuiPlugin(options, connection) {
+  const { pluginDir, configPath } = resolveRuneGuiPaths(options);
+  const filesUpdated = materializeRuneGuiPluginFiles(pluginDir);
+  const { raw, data } = readExistingConfigObject(configPath);
+  const existingPlugins = Array.isArray(data.plugins) ? data.plugins.slice() : [];
+  const nextEntry = {
+    package: pluginDir,
+    options: {
+      bridgePort: connection.bridgePort,
+      token: connection.token
+    }
+  };
+  const filtered = existingPlugins.filter((entry) => !isOurPluginEntry(entry, pluginDir));
+  filtered.push(nextEntry);
+  const nextConfig = {
+    ...data,
+    plugins: filtered
+  };
+  const serialized = `${JSON.stringify(nextConfig, null, 2)}
+`;
+  const configUpdated = raw !== serialized;
+  if (configUpdated) {
+    fs10.mkdirSync(path16.dirname(configPath), { recursive: true });
+    fs10.writeFileSync(configPath, serialized, "utf8");
+  }
+  return {
+    pluginDir,
+    configPath,
+    filesUpdated,
+    configUpdated
+  };
+}
+function unregisterRuneGuiPlugin(options) {
+  const { pluginDir, configPath } = resolveRuneGuiPaths(options);
+  if (!fs10.existsSync(configPath)) return false;
+  const { data } = readExistingConfigObject(configPath);
+  if (!Array.isArray(data.plugins)) return false;
+  const nextPlugins = data.plugins.filter((entry) => !isOurPluginEntry(entry, pluginDir));
+  if (nextPlugins.length === data.plugins.length) return false;
+  const nextConfig = { ...data };
+  if (nextPlugins.length > 0) {
+    nextConfig.plugins = nextPlugins;
+  } else {
+    delete nextConfig.plugins;
+  }
+  if (Object.keys(nextConfig).length === 0) {
+    try {
+      fs10.unlinkSync(configPath);
+    } catch (e) {
+      fs10.writeFileSync(configPath, "{}\n", "utf8");
+    }
+  } else {
+    fs10.writeFileSync(configPath, `${JSON.stringify(nextConfig, null, 2)}
+`, "utf8");
+  }
+  return true;
+}
+
+// src/modules/runeLinkResolver.ts
+var fs11 = __toESM(require("node:fs"));
+var path17 = __toESM(require("node:path"));
+var import_node_url2 = require("node:url");
+var DISALLOWED_SCHEME_RE = /^(?:https?|mailto|javascript|data|obsidian|vscode|cursor):/i;
+var LINE_COL_SUFFIX_RE = /:(\d+)(?::(\d+))?$/;
+function defaultStatFile(filePath) {
+  try {
+    return fs11.statSync(filePath).isFile();
+  } catch (e) {
+    return false;
+  }
+}
+function defaultRealpath2(filePath) {
+  return fs11.realpathSync.native(filePath);
+}
+function safeDecode(raw) {
+  try {
+    return decodeURIComponent(raw);
+  } catch (e) {
+    return raw;
+  }
+}
+function isInsideRoot(root, candidate) {
+  const rel = path17.relative(root, candidate);
+  return rel !== "" && !rel.startsWith(`..${path17.sep}`) && rel !== ".." && !path17.isAbsolute(rel);
+}
+function resolveRuneMarkdownLink(options) {
+  var _a, _b;
+  const raw = options.href.trim();
+  if (!raw || DISALLOWED_SCHEME_RE.test(raw)) return null;
+  const statFile = (_a = options.statFile) != null ? _a : defaultStatFile;
+  const realpath = (_b = options.realpath) != null ? _b : defaultRealpath2;
+  let withoutFragment = raw;
+  let heading;
+  const hashIdx = raw.indexOf("#");
+  if (hashIdx >= 0) {
+    withoutFragment = raw.slice(0, hashIdx);
+    const rawHeading = safeDecode(raw.slice(hashIdx + 1)).trim();
+    if (rawHeading) heading = rawHeading;
+  }
+  const queryIdx = withoutFragment.indexOf("?");
+  if (queryIdx >= 0) {
+    withoutFragment = withoutFragment.slice(0, queryIdx);
+  }
+  let line;
+  let column;
+  const lineMatch = LINE_COL_SUFFIX_RE.exec(withoutFragment);
+  if (lineMatch) {
+    const parsedLine = Number.parseInt(lineMatch[1], 10);
+    if (Number.isFinite(parsedLine) && parsedLine > 0) {
+      line = parsedLine;
+    }
+    if (lineMatch[2]) {
+      const parsedCol = Number.parseInt(lineMatch[2], 10);
+      if (Number.isFinite(parsedCol) && parsedCol > 0) {
+        column = parsedCol;
+      }
+    }
+    withoutFragment = withoutFragment.slice(0, lineMatch.index);
+  }
+  let candidatePath = withoutFragment.trim();
+  if (!candidatePath) return null;
+  if (/^file:\/\//i.test(candidatePath)) {
+    try {
+      candidatePath = (0, import_node_url2.fileURLToPath)(candidatePath);
+    } catch (e) {
+      return null;
+    }
+  } else {
+    candidatePath = safeDecode(candidatePath);
+  }
+  if (!/\.(?:md|markdown)$/i.test(candidatePath)) return null;
+  let canonicalVaultRoot;
+  try {
+    canonicalVaultRoot = realpath(path17.resolve(options.vaultRoot));
+  } catch (e) {
+    canonicalVaultRoot = path17.resolve(options.vaultRoot);
+  }
+  const tryVaultRelative = (relCandidate) => {
+    const normalized = relCandidate.replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!normalized || normalized.split("/").some((seg) => seg === "..")) return null;
+    if (options.hasVaultNote(normalized)) {
+      return { external: false, path: normalized, line, column, heading };
+    }
+    return null;
+  };
+  if (!path17.isAbsolute(candidatePath)) {
+    const directRel = path17.posix.normalize(candidatePath.replace(/\\/g, "/")).replace(/^\.\//, "");
+    const directHit = tryVaultRelative(directRel);
+    if (directHit) return directHit;
+    const bases = [
+      options.base ? path17.resolve(canonicalVaultRoot, options.base) : null,
+      options.directory ? path17.resolve(options.directory) : null,
+      canonicalVaultRoot
+    ].filter((value) => Boolean(value));
+    for (const baseDir of bases) {
+      const abs = path17.resolve(baseDir, candidatePath);
+      if (isInsideRoot(canonicalVaultRoot, abs)) {
+        const rel = path17.relative(canonicalVaultRoot, abs).split(path17.sep).join("/");
+        const hit = tryVaultRelative(rel);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
+  const normalizedAbs = path17.resolve(candidatePath);
+  if (!statFile(normalizedAbs)) return null;
+  let resolvedAbs;
+  try {
+    resolvedAbs = realpath(normalizedAbs);
+  } catch (e) {
+    return null;
+  }
+  if (!/\.md$/i.test(resolvedAbs)) return null;
+  if (isInsideRoot(canonicalVaultRoot, resolvedAbs)) {
+    const rel = path17.relative(canonicalVaultRoot, resolvedAbs).split(path17.sep).join("/");
+    const hit = tryVaultRelative(rel);
+    if (hit) return hit;
+  }
+  if (isInsideRoot(canonicalVaultRoot, normalizedAbs)) return null;
+  if (!options.allowExternalNotes) return null;
+  return {
+    external: true,
+    path: resolvedAbs,
+    line,
+    column,
+    heading
+  };
+}
+
+// src/modules/runeDraftNotes.ts
+var import_node_crypto4 = require("node:crypto");
+var import_obsidian11 = require("obsidian");
+var WIKILINK_RE = /(!?)\[\[([^[\]]+)\]\]/g;
+function normalizeHeadingName(value) {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+function findHeadingSectionRange(headings, headingQuery, totalLines) {
+  const wanted = normalizeHeadingName(headingQuery);
+  if (!wanted) return null;
+  const idx = headings.findIndex((h) => normalizeHeadingName(h.heading) === wanted);
+  if (idx < 0) return null;
+  const matched = headings[idx];
+  const lineStart = matched.position.start.line + 1;
+  let lineEnd = Math.max(lineStart, totalLines);
+  for (let nextIdx = idx + 1; nextIdx < headings.length; nextIdx += 1) {
+    const candidate = headings[nextIdx];
+    if (candidate.level <= matched.level) {
+      lineEnd = Math.max(lineStart, candidate.position.start.line);
+      break;
+    }
+  }
+  return { lineStart, lineEnd };
+}
+function formatVaultFileReference(filePath, range) {
+  if (range) {
+    return formatLineReferenceText({
+      filePath,
+      lineStart: range.lineStart,
+      lineEnd: range.lineEnd
+    });
+  }
+  if (/[\s@]/.test(filePath)) {
+    return JSON.stringify(filePath);
+  }
+  return `@${filePath}`;
+}
+function resolveDraftWikilinks(draftText, resolveTarget) {
+  const errors = [];
+  const replaced = draftText.replace(WIKILINK_RE, (fullMatch, _embed, inner) => {
+    var _a;
+    const withoutAlias = (_a = inner.split("|")[0]) != null ? _a : "";
+    const hashIdx = withoutAlias.indexOf("#");
+    const rawPath = (hashIdx >= 0 ? withoutAlias.slice(0, hashIdx) : withoutAlias).trim();
+    const rawSubpath = hashIdx >= 0 ? withoutAlias.slice(hashIdx + 1).trim() : "";
+    if (!rawPath) return fullMatch;
+    const target = resolveTarget(rawPath);
+    if (!target) {
+      errors.push(`Unresolved note link: ${fullMatch}`);
+      return fullMatch;
+    }
+    if ("ambiguous" in target) {
+      errors.push(`Ambiguous note link ${fullMatch} (matches: ${target.ambiguous.slice(0, 3).join(", ")})`);
+      return fullMatch;
+    }
+    if (rawSubpath && !rawSubpath.startsWith("^")) {
+      const range = findHeadingSectionRange(target.headings, rawSubpath, target.totalLines);
+      if (!range) {
+        errors.push(`Heading not found in ${target.filePath}: #${rawSubpath}`);
+        return fullMatch;
+      }
+      return formatVaultFileReference(target.filePath, range);
+    }
+    return formatVaultFileReference(target.filePath);
+  });
+  return { text: replaced, errors };
+}
+var RuneDraftNotes = class {
+  constructor(app) {
+    this.app = app;
+    this.drafts = /* @__PURE__ */ new Map();
+    this.headerActions = /* @__PURE__ */ new Map();
+  }
+  has(file) {
+    return Boolean(file && this.drafts.has(file));
+  }
+  async openDraft(origin, initialText) {
+    var _a, _b;
+    if (!origin.isCurrent()) {
+      throw new Error("The originating OpenCode web UI tab is no longer available.");
+    }
+    const snapshot = initialText !== void 0 ? { text: initialText, sessionId: origin.sessionId, directory: origin.directory, isEmpty: initialText.length === 0 } : await origin.getDraft();
+    const resolvedOrigin = {
+      ...origin,
+      sessionId: (_a = snapshot.sessionId) != null ? _a : origin.sessionId,
+      directory: (_b = snapshot.directory) != null ? _b : origin.directory
+    };
+    const id = (0, import_node_crypto4.randomBytes)(4).toString("hex");
+    const fileName = `OpenCode draft ${id}.md`;
+    const file = await this.app.vault.create(fileName, snapshot.text);
+    const draft = { id, file, origin: resolvedOrigin, busy: false };
+    this.drafts.set(file, draft);
+    try {
+      const leaf = this.createDraftLeafInSameArea(origin.leaf);
+      await leaf.openFile(file, { active: true, state: { mode: "source" } });
+      await this.app.workspace.revealLeaf(leaf);
+      this.syncHeaderActions();
+      new import_obsidian11.Notice("Editing opencode draft. Use return draft to opencode when ready.");
+      return file;
+    } catch (error) {
+      this.drafts.delete(file);
+      throw error;
+    }
+  }
+  async returnDraft(view) {
+    const file = view.file;
+    if (!file) return false;
+    const draft = this.drafts.get(file);
+    if (!draft) {
+      new import_obsidian11.Notice("This note is not an active opencode draft.");
+      return false;
+    }
+    if (draft.busy) return false;
+    draft.busy = true;
+    try {
+      await view.save();
+      const rawText = view.editor.getValue();
+      const { text, errors } = await this.formatDraftLinks(rawText, file);
+      if (errors.length > 0) {
+        new import_obsidian11.Notice(`Draft was not returned: ${errors[0]} Your draft note is preserved.`);
+        return false;
+      }
+      if (!draft.origin.isCurrent()) {
+        new import_obsidian11.Notice("The originating opencode web UI tab is gone. Your draft note is preserved.");
+        return false;
+      }
+      const result = await draft.origin.setDraft(text, draft.origin.sessionId);
+      if (!result.matched) {
+        new import_obsidian11.Notice("Opencode did not confirm the updated draft text. Your draft note is preserved.");
+        return false;
+      }
+      this.drafts.delete(file);
+      await this.closeAndTrashDraft(file);
+      await draft.origin.revealOrigin();
+      new import_obsidian11.Notice("Returned draft to opencode.");
+      return true;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      new import_obsidian11.Notice(`Could not return draft to OpenCode: ${reason} Your draft note is preserved.`);
+      return false;
+    } finally {
+      draft.busy = false;
+      this.syncHeaderActions();
+    }
+  }
+  async cancelDraft(view) {
+    const file = view.file;
+    if (!file) return false;
+    const draft = this.drafts.get(file);
+    if (!draft) {
+      new import_obsidian11.Notice("This note is not an active opencode draft.");
+      return false;
+    }
+    if (draft.busy) return false;
+    draft.busy = true;
+    try {
+      this.drafts.delete(file);
+      await this.closeAndTrashDraft(file);
+      if (draft.origin.isCurrent()) {
+        await draft.origin.revealOrigin();
+      }
+      new import_obsidian11.Notice("Canceled opencode draft editing.");
+      return true;
+    } finally {
+      draft.busy = false;
+      this.syncHeaderActions();
+    }
+  }
+  syncHeaderActions() {
+    const activeViews = /* @__PURE__ */ new Set();
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      if (!(leaf.view instanceof import_obsidian11.MarkdownView)) continue;
+      const view = leaf.view;
+      if (!view.file || !this.drafts.has(view.file)) continue;
+      activeViews.add(view);
+      if (!this.headerActions.has(view)) {
+        const returnEl = view.addAction("send", "Return draft to OpenCode", () => {
+          void this.returnDraft(view);
+        });
+        const cancelEl = view.addAction("x", "Cancel OpenCode draft editing", () => {
+          void this.cancelDraft(view);
+        });
+        this.headerActions.set(view, { returnEl, cancelEl });
+      }
+    }
+    for (const [view, actions] of this.headerActions.entries()) {
+      if (!activeViews.has(view)) {
+        actions.returnEl.remove();
+        actions.cancelEl.remove();
+        this.headerActions.delete(view);
+      }
+    }
+  }
+  dispose() {
+    for (const actions of this.headerActions.values()) {
+      actions.returnEl.remove();
+      actions.cancelEl.remove();
+    }
+    this.headerActions.clear();
+    this.drafts.clear();
+  }
+  createDraftLeafInSameArea(originLeaf) {
+    const parent = originLeaf.parent;
+    if (parent instanceof import_obsidian11.WorkspaceTabs && typeof this.app.workspace.createLeafInParent === "function") {
+      return this.app.workspace.createLeafInParent(parent, -1);
+    }
+    return this.app.workspace.getLeaf("tab");
+  }
+  async closeAndTrashDraft(file) {
+    const leaves = this.app.workspace.getLeavesOfType("markdown").filter(
+      (leaf) => leaf.view instanceof import_obsidian11.MarkdownView && leaf.view.file === file
+    );
+    for (const leaf of leaves) {
+      if (leaf.view instanceof import_obsidian11.MarkdownView) {
+        await leaf.view.save();
+      }
+    }
+    for (const leaf of leaves) {
+      leaf.detach();
+    }
+    await this.app.fileManager.trashFile(file);
+  }
+  async formatDraftLinks(draftText, draftFile) {
+    var _a, _b;
+    const allFiles = this.app.vault.getFiles();
+    const lineCounts = /* @__PURE__ */ new Map();
+    const matches = Array.from(draftText.matchAll(WIKILINK_RE));
+    for (const match of matches) {
+      const inner = (_a = match[2]) != null ? _a : "";
+      const withoutAlias = (_b = inner.split("|")[0]) != null ? _b : "";
+      const hashIdx = withoutAlias.indexOf("#");
+      const rawPath = (hashIdx >= 0 ? withoutAlias.slice(0, hashIdx) : withoutAlias).trim();
+      if (!rawPath) continue;
+      const resolved = this.app.metadataCache.getFirstLinkpathDest(rawPath, draftFile.path);
+      if (resolved && resolved.extension.toLowerCase() === "md" && !lineCounts.has(resolved.path)) {
+        const content = await this.app.vault.read(resolved);
+        lineCounts.set(resolved.path, content.split(/\r?\n/).length);
+      }
+    }
+    return resolveDraftWikilinks(draftText, (linkPath) => {
+      var _a2, _b2, _c, _d, _e, _f, _g;
+      const normalized = linkPath.replace(/\.md$/i, "");
+      const exactMatches = allFiles.filter(
+        (candidate) => candidate !== draftFile && (candidate.path === linkPath || candidate.path.replace(/\.md$/i, "") === normalized)
+      );
+      if (exactMatches.length === 1) {
+        const file2 = exactMatches[0];
+        return {
+          filePath: file2.path,
+          headings: (_b2 = (_a2 = this.app.metadataCache.getFileCache(file2)) == null ? void 0 : _a2.headings) != null ? _b2 : [],
+          totalLines: (_c = lineCounts.get(file2.path)) != null ? _c : 1
+        };
+      }
+      const suffixMatches = allFiles.filter(
+        (candidate) => candidate !== draftFile && (candidate.path.replace(/\.md$/i, "").endsWith(`/${normalized}`) || candidate.path.endsWith(`/${linkPath}`))
+      );
+      if (suffixMatches.length > 1) {
+        return { ambiguous: suffixMatches.map((f) => f.path) };
+      }
+      const file = (_d = suffixMatches[0]) != null ? _d : this.app.metadataCache.getFirstLinkpathDest(linkPath, draftFile.path);
+      if (!file || file === draftFile) return null;
+      return {
+        filePath: file.path,
+        headings: (_f = (_e = this.app.metadataCache.getFileCache(file)) == null ? void 0 : _e.headings) != null ? _f : [],
+        totalLines: (_g = lineCounts.get(file.path)) != null ? _g : 1
+      };
+    });
+  }
+};
+
 // src/main.ts
-var OpencodePlugin = class extends import_obsidian11.Plugin {
+var OpencodePlugin = class extends import_obsidian12.Plugin {
   constructor() {
     super(...arguments);
     this.vaultRoot = "";
@@ -28176,6 +29805,8 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
     this.restoreCanvasFontTrim = null;
     this.noteAttributionIndex = null;
     this.noteAttributionKey = "";
+    this.runeGuiBridge = null;
+    this.runeDraftNotes = null;
     this.lastOpenedEditContext = null;
   }
   get pendingPrompt() {
@@ -28235,17 +29866,25 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
         }
       },
       notice: (message) => {
-        new import_obsidian11.Notice(message);
+        new import_obsidian12.Notice(message);
       }
     });
     const freshInstall = await this.loadSettings();
-    if (this.app.vault.adapter instanceof import_obsidian11.FileSystemAdapter) {
+    if (this.app.vault.adapter instanceof import_obsidian12.FileSystemAdapter) {
       this.vaultRoot = this.app.vault.adapter.getBasePath();
     } else {
       this.vaultRoot = "/";
     }
     this.vaultConfigDir = this.app.vault.configDir;
+    this.runeDraftNotes = new RuneDraftNotes(this.app);
+    this.registerEvent(this.app.workspace.on("layout-change", () => {
+      var _a;
+      (_a = this.runeDraftNotes) == null ? void 0 : _a.syncHeaderActions();
+    }));
     this.setupStatusBar();
+    if (this.settings.enableRuneGuiPlugin) {
+      void this.syncRuneGuiPluginState();
+    }
     this.restoreCanvasFontTrim = installCanvasFontTrim();
     this.register(() => {
       var _a;
@@ -28273,7 +29912,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
         this.viewCoordinator.noteSurfaceFocused("web");
       }
     }));
-    (0, import_obsidian11.addIcon)(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
+    (0, import_obsidian12.addIcon)(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
     this.addRibbonIcon(OPENCODE_ICON_ID, "Opencode terminal", (_evt) => {
       void this.activatePreferredView();
     });
@@ -28373,6 +30012,46 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
         void this.openOrRestartTerminal();
       }
     });
+    this.addCommand({
+      id: "edit-draft-in-obsidian",
+      name: "Edit composer draft in Obsidian",
+      checkCallback: (checking) => {
+        var _a;
+        const webView = this.findActiveOrSoleWebView();
+        const ready = Boolean(webView && ((_a = this.runeGuiBridge) == null ? void 0 : _a.isConnected()));
+        if (!ready) return false;
+        if (!checking && webView) {
+          void this.editRuneDraftInObsidian(webView);
+        }
+        return true;
+      }
+    });
+    this.addCommand({
+      id: "return-draft",
+      name: "Return draft",
+      editorCheckCallback: (checking, _editor, view) => {
+        var _a;
+        const file = view.file;
+        if (!file || !(view instanceof import_obsidian12.MarkdownView) || !((_a = this.runeDraftNotes) == null ? void 0 : _a.has(file))) return false;
+        if (!checking) {
+          void this.runeDraftNotes.returnDraft(view);
+        }
+        return true;
+      }
+    });
+    this.addCommand({
+      id: "cancel-draft",
+      name: "Cancel draft editing",
+      editorCheckCallback: (checking, _editor, view) => {
+        var _a;
+        const file = view.file;
+        if (!file || !(view instanceof import_obsidian12.MarkdownView) || !((_a = this.runeDraftNotes) == null ? void 0 : _a.has(file))) return false;
+        if (!checking) {
+          void this.runeDraftNotes.cancelDraft(view);
+        }
+        return true;
+      }
+    });
     this.addCommand(activeLineReferenceCommand({
       findTerminal: () => {
         var _a;
@@ -28381,7 +30060,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       },
       revealTerminal: () => this.activateTerminalView(),
       notice: (message) => {
-        new import_obsidian11.Notice(message);
+        new import_obsidian12.Notice(message);
       },
       isWebTargetPreferred: () => this.isWebTargetPreferredForSharedCommand(),
       revealWeb: () => this.activateWebView(),
@@ -28389,6 +30068,8 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
         var _a;
         const view = (_a = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE)[0]) == null ? void 0 : _a.view;
         if (!(view instanceof OpencodeWebView)) return false;
+        const attached = await view.insertFileReference(reference);
+        if (attached) return true;
         return view.insertComposerText(` ${formatLineReferenceText(reference)} `);
       },
       copyToClipboard: (text) => navigator.clipboard.writeText(text)
@@ -28403,7 +30084,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       const modal = new ReleaseNotesModal(this.app, message, () => {
         if (this.unloading) return;
         this.settings.previousRelease = version2;
-        void this.saveSettings().catch(() => new import_obsidian11.Notice("Could not save the release notes preference."));
+        void this.saveSettings().catch(() => new import_obsidian12.Notice("Could not save the release notes preference."));
       });
       this.register(() => modal.close());
       modal.open();
@@ -28434,13 +30115,22 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
     await this.ptySessions.close(session);
   }
   onunload() {
-    var _a, _b;
+    var _a, _b, _c;
     this.unloading = true;
     (_a = this.restoreCanvasFontTrim) == null ? void 0 : _a.call(this);
     this.restoreCanvasFontTrim = null;
     (_b = this.noteAttributionIndex) == null ? void 0 : _b.dispose();
     this.noteAttributionIndex = null;
     this.noteAttributionKey = "";
+    (_c = this.runeDraftNotes) == null ? void 0 : _c.dispose();
+    this.runeDraftNotes = null;
+    const bridge = this.runeGuiBridge;
+    this.runeGuiBridge = null;
+    if (bridge) {
+      void bridge.stop().catch((error) => {
+        console.debug("Unable to stop Rune GUI bridge cleanly during unload", error);
+      });
+    }
     for (const leaf of this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE)) {
       if (leaf.view instanceof OpencodeTerminalView) void leaf.view.stopSessionTracking();
     }
@@ -28449,7 +30139,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
     });
   }
   setupStatusBar() {
-    if (!import_obsidian11.Platform.isDesktopApp) return;
+    if (!import_obsidian12.Platform.isDesktopApp) return;
     const item = this.addStatusBarItem();
     item.addClass("opencode-status-bar-item");
     this.statusButton = item.createEl("button", {
@@ -28457,7 +30147,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       attr: { type: "button" }
     });
     const icon = this.statusButton.createSpan({ cls: "opencode-status-icon", attr: { "aria-hidden": "true" } });
-    (0, import_obsidian11.setIcon)(icon, "terminal");
+    (0, import_obsidian12.setIcon)(icon, "terminal");
     this.statusBadge = this.statusButton.createSpan({
       cls: "opencode-status-badge",
       attr: { "aria-hidden": "true" }
@@ -28477,7 +30167,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       cls: "opencode-status-icon",
       attr: { "aria-hidden": "true" }
     });
-    (0, import_obsidian11.setIcon)(historyIcon, "history");
+    (0, import_obsidian12.setIcon)(historyIcon, "history");
     this.registerDomEvent(this.noteHistoryButton, "click", () => {
       void this.activateNoteSessionsView();
     });
@@ -28519,7 +30209,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
   }
   updateStatusActiveFile(file) {
     if (!this.statusTracker) return;
-    this.statusTracker.updateActiveFile(file ? path15.join(this.vaultRoot, file.path) : null);
+    this.statusTracker.updateActiveFile(file ? path18.join(this.vaultRoot, file.path) : null);
     this.renderStatus(this.statusTracker.status);
   }
   renderStatus(status) {
@@ -28633,7 +30323,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       await this.openTerminalWithSession(context.sessionId, context.directory);
     }
     const targetRef = context.messageId ? `${context.toolName} \xB7 ${context.messageId}` : context.toolName;
-    new import_obsidian11.Notice(`Opened session (${targetRef}).`);
+    new import_obsidian12.Notice(`Opened session (${targetRef}).`);
   }
   async toggleTerminalSidebar() {
     await this.viewCoordinator.toggleTerminalSidebar(
@@ -28706,7 +30396,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       session,
       (url) => navigator.clipboard.writeText(url),
       (message) => {
-        new import_obsidian11.Notice(message);
+        new import_obsidian12.Notice(message);
       }
     );
   }
@@ -28731,7 +30421,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       }
     }
     if (!session) {
-      new import_obsidian11.Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI first.");
+      new import_obsidian12.Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI first.");
       return;
     }
     await this.copySessionLink(session);
@@ -28756,7 +30446,7 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
       }
       await this.openTerminalWithSession(session.id, session.directory);
     } catch (error) {
-      new import_obsidian11.Notice(`Unable to open session link: ${error instanceof Error ? error.message : "session unavailable"}`);
+      new import_obsidian12.Notice(`Unable to open session link: ${error instanceof Error ? error.message : "session unavailable"}`);
     }
   }
   findSwitchTargetLeaf() {
@@ -28790,6 +30480,149 @@ var OpencodePlugin = class extends import_obsidian11.Plugin {
     const terminalLeaves = this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE);
     if (terminalLeaves.length === 0) return true;
     return this.viewCoordinator.getLastFocusedSurface() === "web";
+  }
+  getRuneGuiBridge() {
+    return this.runeGuiBridge;
+  }
+  getRuneGuiBridgeStatus() {
+    if (!this.runeGuiBridge) {
+      return { status: "stopped", port: 0, pluginVersion: null };
+    }
+    return {
+      status: this.runeGuiBridge.getStatus(),
+      port: this.runeGuiBridge.getPort(),
+      pluginVersion: this.runeGuiBridge.getPluginVersion()
+    };
+  }
+  setRuneGuiBridgeAllowedOrigin(serviceUrl) {
+    var _a;
+    (_a = this.runeGuiBridge) == null ? void 0 : _a.setAllowedOrigin(serviceUrl);
+  }
+  async syncRuneGuiPluginState(options = {}) {
+    const registrationOptions = {
+      vaultRoot: this.vaultRoot,
+      vaultConfigDir: this.vaultConfigDir,
+      pluginId: this.manifest.id
+    };
+    if (!this.settings.enableRuneGuiPlugin) {
+      const existing = this.runeGuiBridge;
+      this.runeGuiBridge = null;
+      if (existing) {
+        await existing.stop();
+      }
+      try {
+        const removed = unregisterRuneGuiPlugin(registrationOptions);
+        if (removed) {
+          const discovery = await discoverOpencodeService({
+            configuredEnvironment: this.settings.environmentVariables
+          });
+          if (discovery.status === "ready") {
+            await reloadOpencodeServiceLocation(discovery.service);
+          }
+        }
+      } catch (error) {
+        new import_obsidian12.Notice(`Could not update .opencode/opencode.json: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      if (options.reconnectWebViews) {
+        await this.reconnectWebViews();
+      }
+      return;
+    }
+    if (!this.runeGuiBridge) {
+      this.runeGuiBridge = new RuneGuiBridge({
+        onOpenLink: (event) => this.handleRuneOpenLink(event),
+        onEditDraftRequested: (event) => this.handleRuneEditDraftRequest(event)
+      });
+    }
+    try {
+      const { port, token } = await this.runeGuiBridge.start();
+      const discovery = await discoverOpencodeService({
+        configuredEnvironment: this.settings.environmentVariables
+      });
+      if (discovery.status === "ready") {
+        this.runeGuiBridge.setAllowedOrigin(discovery.service.url);
+      }
+      const result = registerRuneGuiPlugin(registrationOptions, { bridgePort: port, token });
+      if (discovery.status === "ready" && (result.configUpdated || result.filesUpdated)) {
+        await reloadOpencodeServiceLocation(discovery.service);
+      }
+      if (options.reconnectWebViews) {
+        await this.reconnectWebViews();
+      }
+    } catch (error) {
+      new import_obsidian12.Notice(`Could not enable Rune GUI plugin: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  async editRuneDraftInObsidian(targetView, initialText) {
+    if (!this.runeDraftNotes) return;
+    const view = targetView != null ? targetView : this.findActiveOrSoleWebView();
+    if (!view) {
+      new import_obsidian12.Notice("Open an opencode web UI tab first.");
+      return;
+    }
+    if (!this.settings.enableRuneGuiPlugin) {
+      new import_obsidian12.Notice("Enable the rune GUI plugin in settings -> opencode to edit drafts in Obsidian.");
+      return;
+    }
+    const origin = view.createDraftOrigin();
+    if (!origin) {
+      new import_obsidian12.Notice("Rune GUI plugin is not connected yet. Approve the plugin prompt in rune or reconnect.");
+      return;
+    }
+    try {
+      await this.runeDraftNotes.openDraft(origin, initialText);
+    } catch (error) {
+      new import_obsidian12.Notice(`Could not open OpenCode draft: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  findActiveOrSoleWebView() {
+    var _a;
+    const active = this.app.workspace.getActiveViewOfType(OpencodeWebView);
+    if (active) return active;
+    const leaves = this.app.workspace.getLeavesOfType(OPENCODE_WEB_VIEW_TYPE);
+    const first = (_a = leaves[0]) == null ? void 0 : _a.view;
+    return first instanceof OpencodeWebView ? first : null;
+  }
+  async handleRuneOpenLink(event) {
+    var _a;
+    const resolved = resolveRuneMarkdownLink({
+      href: event.href,
+      vaultRoot: this.vaultRoot,
+      base: event.base,
+      directory: event.directory,
+      allowExternalNotes: (0, import_obsidian12.requireApiVersion)("1.14.2"),
+      hasVaultNote: (vaultPath) => {
+        var _a2;
+        return Boolean(((_a2 = this.app.vault.getFileByPath(vaultPath)) == null ? void 0 : _a2.extension.toLowerCase()) === "md");
+      }
+    });
+    if (!resolved) {
+      new import_obsidian12.Notice(`Could not open Markdown link in Obsidian: ${event.href}`);
+      return;
+    }
+    const file = this.app.vault.getFileByPath(resolved.external ? `file:${resolved.path}` : resolved.path);
+    if (!file) {
+      new import_obsidian12.Notice(`Could not find note in Obsidian: ${resolved.path}`);
+      return;
+    }
+    const leaf = this.app.workspace.getLeaf("tab");
+    await leaf.openFile(file, {
+      active: !event.background,
+      state: resolved.line ? { mode: "source" } : void 0
+    });
+    if (resolved.line && leaf.view instanceof import_obsidian12.MarkdownView) {
+      const editor = leaf.view.editor;
+      const line = Math.max(0, Math.min(resolved.line - 1, editor.lineCount() - 1));
+      const ch = Math.max(0, Math.min(((_a = resolved.column) != null ? _a : 1) - 1, editor.getLine(line).length));
+      editor.setCursor({ line, ch });
+      editor.scrollIntoView({ from: { line, ch }, to: { line, ch } }, true);
+    } else if (resolved.heading && leaf.view instanceof import_obsidian12.MarkdownView) {
+      await this.app.workspace.openLinkText(`${resolved.path}#${resolved.heading}`, "", false);
+    }
+  }
+  async handleRuneEditDraftRequest(event) {
+    const view = this.findActiveOrSoleWebView();
+    await this.editRuneDraftInObsidian(view, event.text);
   }
   async openOrRestartTerminal() {
     await this.viewCoordinator.openOrRestartTerminal(async () => {

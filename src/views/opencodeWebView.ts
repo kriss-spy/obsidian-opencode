@@ -24,7 +24,9 @@ import {
 	partitionForVault,
 	WebGuestElement,
 } from "../modules/webGuest";
-import { OpencodeWebHostAdapter, StockRuneAdapter } from "../modules/webHostAdapter";
+import { OpencodeWebHostAdapter, RuneGuiPluginAdapter } from "../modules/webHostAdapter";
+import type { FileLineReference } from "../modules/activeLineReference";
+import type { RuneDraftOrigin } from "../modules/runeDraftNotes";
 import { extractObsidianDragPaths } from "../terminalDrop";
 import { OpencodeClient } from "../utils/opencode";
 
@@ -40,7 +42,7 @@ const ERR_ABORTED = -3;
 export class OpencodeWebView extends ItemView {
 	private rootContainer: HTMLElement | null = null;
 	private guest: WebGuestElement | null = null;
-	private adapter: OpencodeWebHostAdapter = new StockRuneAdapter();
+	private adapter: OpencodeWebHostAdapter;
 	private detachEscapeFocus: (() => void) | null = null;
 	private themeObserver: MutationObserver | null = null;
 	private serviceWatcher: fs.FSWatcher | null = null;
@@ -57,6 +59,10 @@ export class OpencodeWebView extends ItemView {
 
 	constructor(leaf: WorkspaceLeaf, private plugin: OpencodePlugin) {
 		super(leaf);
+		this.adapter = new RuneGuiPluginAdapter(() => this.plugin.getRuneGuiBridge());
+		this.addAction("file-edit", "Edit composer draft in Obsidian", () => {
+			void this.plugin.editRuneDraftInObsidian(this);
+		});
 	}
 
 	getViewType(): string {
@@ -173,7 +179,40 @@ export class OpencodeWebView extends ItemView {
 
 	async insertComposerText(text: string): Promise<boolean> {
 		if (this.closing || !this.guest) return false;
+		const viaPlugin = await this.adapter.insertText?.(text);
+		if (viaPlugin) return true;
 		return insertTextIntoRuneComposer(this.guest, text);
+	}
+
+	async insertFileReference(reference: FileLineReference): Promise<boolean> {
+		if (this.closing || !this.guest) return false;
+		const attached = await this.adapter.insertDraftContext?.({
+			filePath: reference.filePath,
+			lineStart: reference.lineStart,
+			lineEnd: reference.lineEnd,
+			text: reference.selectedText,
+			partialLine: reference.partialLine,
+		});
+		return Boolean(attached);
+	}
+
+	createDraftOrigin(): RuneDraftOrigin | null {
+		const bridge = this.plugin.getRuneGuiBridge();
+		if (this.closing || !this.guest || !bridge || !bridge.isConnected()) return null;
+		const expectedGeneration = this.connectionGeneration;
+		return {
+			leaf: this.leaf,
+			sessionId: this.trackedSessionId ?? this.targetSessionId,
+			directory: this.targetDirectory ?? this.plugin.settings.defaultWorkingDirectory ?? this.plugin.vaultRoot,
+			isCurrent: () => !this.closing && this.connectionGeneration === expectedGeneration && Boolean(this.guest) && bridge.isConnected(),
+			getDraft: () => bridge.getDraft(),
+			setDraft: (text, expectedSessionId) => bridge.setDraft(text, { expectedSessionId, focus: true }),
+			revealOrigin: async () => {
+				await this.app.workspace.revealLeaf(this.leaf);
+				this.app.workspace.setActiveLeaf(this.leaf, { focus: true });
+				this.focusWebView();
+			},
+		};
 	}
 
 	async onOpen(): Promise<void> {
@@ -262,6 +301,8 @@ export class OpencodeWebView extends ItemView {
 			if (dropped.length === 0) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
+			const fileItems = dropped.filter((item) => !item.endsWith("/"));
+			const folderItems = dropped.filter((item) => item.endsWith("/"));
 			const formatted = dropped
 				.map((item) => {
 					if (item.endsWith("/")) return item;
@@ -269,6 +310,23 @@ export class OpencodeWebView extends ItemView {
 				})
 				.join(" ");
 			void (async () => {
+				const bridge = this.plugin.getRuneGuiBridge();
+				if (bridge?.isConnected() && fileItems.length > 0) {
+					let attachedAll = true;
+					for (const fileItem of fileItems) {
+						const attached = await this.adapter.insertDraftContext?.({ filePath: fileItem });
+						if (!attached) {
+							attachedAll = false;
+							break;
+						}
+					}
+					if (attachedAll) {
+						if (folderItems.length > 0) {
+							await this.insertComposerText(` ${folderItems.join(" ")} `);
+						}
+						return;
+					}
+				}
 				const inserted = await this.insertComposerText(` ${formatted} `);
 				if (inserted) return;
 				try {
@@ -469,6 +527,7 @@ export class OpencodeWebView extends ItemView {
 		this.activeService = service;
 		this.activeStatePath = statePath;
 		this.trackedSessionId = sessionId;
+		this.plugin.setRuneGuiBridgeAllowedOrigin(service.url);
 		this.watchServiceState(statePath);
 
 		const isDark = this.isDarkTheme();

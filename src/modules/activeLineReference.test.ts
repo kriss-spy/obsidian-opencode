@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Editor, MarkdownView } from "obsidian";
 import { join, parse } from "node:path";
-import { absoluteLineReference, activeLineReferenceCommand, captureLineReference, deliverLineReference } from "./activeLineReference";
+import { absoluteLineReference, activeLineReferenceCommand, captureLineReference, deliverLineReference, formatLineReferenceText } from "./activeLineReference";
 
 describe("active note line references", () => {
 	it("converts the cursor and primary selection to inclusive one-based ranges", () => {
@@ -9,6 +9,44 @@ describe("active note line references", () => {
 			.toEqual({ filePath: "笔记.md", lineStart: 5, lineEnd: 5 });
 		expect(captureLineReference("a.md", { line: 2, ch: 8 }, { line: 6, ch: 0 }).lineEnd).toBe(6);
 		expect(captureLineReference("a.md", { line: 2, ch: 8 }, { line: 6, ch: 1 }).lineEnd).toBe(7);
+	});
+
+	it("marks partial-line selections while keeping full-line selections as file line ranges", () => {
+		// First half of line 7 -> partialLine: true
+		expect(captureLineReference(
+			"community plugins/Folder notes.md",
+			{ line: 6, ch: 0 },
+			{ line: 6, ch: 10 },
+			{ text: "first half", endLineLength: 24 }
+		)).toEqual({
+			filePath: "community plugins/Folder notes.md",
+			lineStart: 7,
+			lineEnd: 7,
+			selectedText: "first half",
+			partialLine: true,
+		});
+
+		// Whole line 7 selected -> not partialLine
+		expect(captureLineReference(
+			"community plugins/Folder notes.md",
+			{ line: 6, ch: 0 },
+			{ line: 6, ch: 24 },
+			{ text: "first half, second half!", endLineLength: 24 }
+		)).toEqual({
+			filePath: "community plugins/Folder notes.md",
+			lineStart: 7,
+			lineEnd: 7,
+			selectedText: "first half, second half!",
+		});
+
+		// Fallback formatting preserves exact selected quote for partial-line selections
+		expect(formatLineReferenceText({
+			filePath: "community plugins/Folder notes.md",
+			lineStart: 7,
+			lineEnd: 7,
+			selectedText: "first half",
+			partialLine: true,
+		})).toBe('File "community plugins/Folder notes.md" (lines 7): "first half"');
 	});
 
 	it("keeps an absolute outside-vault path and resolves notes against the vault", () => {
@@ -116,5 +154,34 @@ describe("active note line references", () => {
 		await vi.waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith("@Notes/Test.md#5-8"));
 		expect(notice).toHaveBeenCalledWith(expect.stringContaining("Copied line reference to clipboard"));
 		expect(revealTerminal).not.toHaveBeenCalled();
+	});
+
+	it("captures selectedText and partialLine when selecting part of a line", async () => {
+		const deliverToWeb = vi.fn().mockResolvedValue(true);
+		const command = activeLineReferenceCommand({
+			findTerminal: () => null,
+			revealTerminal: vi.fn(async () => undefined),
+			notice: vi.fn(),
+			isWebTargetPreferred: () => true,
+			revealWeb: vi.fn(async () => undefined),
+			deliverToWeb,
+			copyToClipboard: vi.fn(async () => undefined),
+		});
+		const editor = {
+			getCursor: (side: string) => (side === "from" ? { line: 6, ch: 0 } : { line: 6, ch: 10 }),
+			getSelection: () => "first half",
+			getLine: () => "first half and second half",
+		} as unknown as Editor;
+
+		command.editorCheckCallback!(false, editor, {
+			file: { extension: "md", path: "community plugins/Folder notes.md" },
+		} as unknown as MarkdownView);
+		await vi.waitFor(() => expect(deliverToWeb).toHaveBeenCalledWith({
+			filePath: "community plugins/Folder notes.md",
+			lineStart: 7,
+			lineEnd: 7,
+			selectedText: "first half",
+			partialLine: true,
+		}));
 	});
 });
