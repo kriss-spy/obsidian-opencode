@@ -73,11 +73,17 @@ export async function startRealWebService(executable: string, cwd: string) {
 				return {
 					environment, cliVersion, version: service.version, pid: service.pid, stop,
 					async createSession(title: string): Promise<string> {
-						const response = await loopbackHttpRequest({
+						const request = () => loopbackHttpRequest({
 							url: `${service.url}/api/session`, method: "POST",
 							headers: { Authorization: buildBasicAuthHeader(service.password), "Content-Type": "application/json", "x-opencode-directory": cwd },
 							body: JSON.stringify({ title, location: { directory: cwd } }), timeoutMs: 5_000,
 						});
+						let response = await request();
+						const retryDeadline = Date.now() + 10_000;
+						while (response.status === 503 && Date.now() < retryDeadline) {
+							await delay(200);
+							response = await request();
+						}
 						if (response.status !== 200) throw new Error(`Create isolated session returned HTTP ${response.status}`);
 						const id: unknown = JSON.parse(response.body).data?.id;
 						if (typeof id !== "string" || !/^ses_[\w-]+$/.test(id)) throw new Error("Invalid isolated session ID");
