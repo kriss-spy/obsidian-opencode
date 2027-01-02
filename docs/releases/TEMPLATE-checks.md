@@ -13,6 +13,7 @@ Candidate commit: <full SHA>. Candidate artifact: <workflow artifact link>.
 - [ ] Build, unit tests, CI contracts and source/plugin review: <run links>.
 - [ ] Required compatibility for this exact commit and packaged artifact: <run link>.
 - [ ] Linux/Windows/macOS × Obsidian 1.12.7/latest lifecycle evidence includes installed asset hashes: <links>.
+- [ ] Linux/Windows/macOS × Obsidian 1.12.7/latest real Rune web UI evidence includes installed asset hashes: <links>.
 - [ ] Linux real focus/Ctrl+Z and file/folder mentions on both versions: <links>.
 - [ ] Windows ConPTY hover on Obsidian 1.14.5/latest: <links>.
 - [ ] Tag, package/lockfile/manifest versions, compatibility map and release notes agree.
