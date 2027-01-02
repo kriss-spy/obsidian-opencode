@@ -7,8 +7,10 @@ Use the produced candidate files (`main.js`, `manifest.json`, `styles.css`) and 
 | Suite or environment | Required automated coverage | Manual coverage and reason |
 | --- | --- | --- |
 | `real-opencode.e2e.ts` | All three OSes × Obsidian 1.12.7/latest, isolated pinned OpenCode 2.1.4; artifact hashes and lifecycle | Desktop usability and installed CLI variants |
+| `real-web-ui.e2e.ts` | All three OSes × Obsidian 1.12.7/latest via `test:obsidian:real-web`, isolated pinned OpenCode 2.6.7 foreground service; artifact hashes, cold/reload render, same-session Web ↔ Terminal round-trips, sidebar placement, and service cleanup | Real-vault multi-project sessions, native keyboard/IME/clipboard/mouse feel, live service restart/upgrade recovery, and installed CLI variants |
 | `real-v2-workflow.e2e.ts` | Linux × both app versions via `test:obsidian:real-workflows`; isolated profile | Native keyboard/input behavior on other platforms |
 | `folder-drop.e2e.ts` real V2 case | Linux × both app versions via `test:obsidian:real-workflows`; isolated profile | Explorer/Finder drag paths on native desktops |
+| `session-links.e2e.ts` real V2 case | Linux × both app versions via `test:obsidian:real-workflows`; isolated profile | Native protocol handoff and installed CLI variants on Windows/macOS |
 | `windows-terminal-links.e2e.ts` | Windows × Obsidian 1.14.5/latest, isolated real ConPTY | Reporter Windows 10/11 desktops, display scaling and hardware differences |
 | `plugin.e2e.ts`: model picker layout, model click | Manual legacy suite (`test:obsidian:windows-ui`) | These cases assert legacy picker labels and the locally configured GPT-5.6 Terra model. A fresh 2.1.4 profile does not establish that fixture; record CLI/config prerequisites and an unavailable fixture as blocked |
 | `plugin.e2e.ts`: shell output, mouse click/session activation, message scroll/selection, prompt cursor click | Manual legacy suite (`test:obsidian:windows-ui`) | These cases share legacy shell-command/session-screen assumptions and mutable terminal state. They need native version-specific verification; mandatory V2 lifecycle/hover checks cover separate behaviors |
@@ -17,11 +19,13 @@ Use the produced candidate files (`main.js`, `manifest.json`, `styles.css`) and 
 | ARM64 | Architecture selected by hosted runners only | Run missing OS/architecture combinations explicitly; x64 evidence does not establish ARM64 behavior |
 | Real vault/plugin combinations and popout windows | Copied small fixture vault in CI | Vault size, themes, other plugins, focus across native windows and user settings need representative desktop checks |
 
-Every `OPENCODE_REAL_E2E` case is accounted for above. Legacy Windows cases remain manual while their fixtures are ported to the pinned V2 CLI. The legacy Windows command currently reads the local OpenCode configuration: run it only in a disposable OS account/profile with test configuration and no production credentials. It is not an unattended CI command.
+Every `OPENCODE_REAL_E2E` and dedicated real-OpenCode spec (`real-opencode.e2e.ts`, `real-web-ui.e2e.ts`, `real-v2-workflow.e2e.ts`, `folder-drop.e2e.ts`, `session-links.e2e.ts`, `windows-terminal-links.e2e.ts`) is accounted for above. Legacy Windows cases remain manual while their fixtures are ported to the pinned V2 CLI. The legacy Windows command currently reads the local OpenCode configuration: run it only in a disposable OS account/profile with test configuration and no production credentials. It is not an unattended CI command.
 
 ## Desktop checklist
 
 On Linux and an installed Windows 10/11 CLI, verify each release candidate's activation, ordinary input, Caps Lock, Shift+Enter, resize, focus after switching notes, restart, session restore and file mentions. Check wheel scrolling, text selection, model/session picker clicks and prompt cursor placement. Confirm that file mentions reach only the intended plugin session while another unrelated CLI is open. Close/reopen the terminal and confirm owned processes exit without affecting that unrelated CLI.
+
+Across Linux, Windows, and macOS with a local OpenCode v2.6+ service, verify Rune Web UI cold/warm rendering, light/dark theme toggling, `Escape` focus return to Obsidian, native clipboard/IME input, live service restart/upgrade recovery, and same-session Web ↔ Terminal switching against a copied representative vault.
 
 On WSL2 + X410, run `npm run test:obsidian:wsl-x410` with the candidate artifact selected. Check display routing, keyboard focus, folder/file drops, image copy to the Windows clipboard and cleanup. Record WSL distro/kernel, Windows build, X410 version and display route.
 

@@ -64,7 +64,7 @@ jobs:
     needs: release-artifact
     name: ${{ matrix.runner }} / Obsidian ${{ matrix.obsidian }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -100,6 +100,7 @@ jobs:
       - run: npm test
       - run: npm run test:ci
       - run: npm run ci:install-opencode
+      - run: npm run ci:install-opencode:web
 
       - name: Cache Obsidian downloads
         uses: actions/cache@v4
@@ -122,6 +123,8 @@ jobs:
         run: npm run test:obsidian
       - name: Mandatory real OpenCode lifecycle
         run: npm run test:obsidian:real
+      - name: Mandatory real OpenCode Rune web UI
+        run: npm run test:obsidian:real-web
       - name: Isolated real OpenCode focus, Ctrl+Z and folder-drop workflows
         if: runner.os == 'Linux'
         run: npm run test:obsidian:real-workflows

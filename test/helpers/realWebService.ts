@@ -25,18 +25,32 @@ export async function startRealWebService(executable: string, cwd: string) {
 	};
 	const child = spawn(executable, ["serve", "--hostname", "127.0.0.1", "--port", "0", "--service"], {
 		cwd, env: { ...process.env, ...environment }, stdio: "ignore", windowsHide: true,
+		detached: process.platform !== "win32",
 	});
 	let launchError: Error | null = null;
 	child.on("error", error => { launchError = error; });
-	const exited = new Promise<void>(resolve => child.once("close", () => resolve()));
+	const exited = new Promise<void>(resolve => child.once("exit", () => resolve()));
+	const signalPosixGroup = (signal: NodeJS.Signals) => {
+		if (!child.pid) return;
+		try {
+			process.kill(-child.pid, signal);
+		} catch {
+			try { child.kill(signal); } catch { /* Process already exited. */ }
+		}
+	};
 	const stop = async () => {
 		if (child.exitCode === null && child.signalCode === null && child.pid) {
 			if (process.platform === "win32") {
 				execFileSync("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+				await Promise.race([exited, delay(10_000).then(() => { throw new Error("Isolated Rune service did not exit"); })]);
 			} else {
-				child.kill("SIGTERM");
+				signalPosixGroup("SIGTERM");
+				const exitedGracefully = await Promise.race([exited.then(() => true), delay(3_000).then(() => false)]);
+				if (!exitedGracefully && child.exitCode === null && child.signalCode === null) {
+					signalPosixGroup("SIGKILL");
+					await Promise.race([exited, delay(5_000).then(() => { throw new Error("Isolated Rune service did not exit"); })]);
+				}
 			}
-			await Promise.race([exited, delay(10_000).then(() => { throw new Error("Isolated Rune service did not exit"); })]);
 		}
 		const resolved = path.resolve(profile);
 		if (path.dirname(resolved) !== path.resolve(tmpdir()) || !path.basename(resolved).startsWith("obsidian-real-rune-")) {

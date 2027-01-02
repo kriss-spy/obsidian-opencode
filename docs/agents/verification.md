@@ -25,10 +25,11 @@ Report unverified platforms and manual checks explicitly. A passing synthetic fi
 | Required source/manifest review | `scripts/plugin-review/review.sh --skip-release --skip-behavior --fail-on error --report-dir test-results/review` | Zero errors |
 | Isolated Obsidian app suite | `npm run test:obsidian` | All applicable specs pass in a copied test vault |
 | Native OpenCode lifecycle | `npm run ci:install-opencode`, then `npm run test:obsidian:real` | Fresh completion evidence includes launch, input, resize, close, reopen, cleanup |
+| Native OpenCode Rune web UI | `npm run ci:install-opencode:web`, then `npm run test:obsidian:real-web` | Fresh completion evidence includes open/reload/reuse, Web ↔ Terminal round trips, sidebar placement, and service cleanup |
 | Linux real focus, Ctrl+Z, file/folder mentions, session links | `npm run test:obsidian:real-workflows` | All three real V2 cases pass; pending/empty runs fail |
 | Windows ConPTY hover regression | `npm run test:obsidian:windows-links` | Required native wrapped-block repro and responsiveness assertions pass |
 
-The CLI installer exports the pinned binary through `GITHUB_ENV` in CI. Locally, set `OPENCODE_REAL_EXECUTABLE` (and `OPENCODE_WINDOWS_EXECUTABLE` for the hover suite) to the path it prints. GUI runs use separate profiles; serialize local runs under `/tmp/obsidian-opencode-real-app.lock` on Linux. See [testing details](../testing-obsidian.md) for app/installer overrides and platform requirements.
+The CLI installer exports the pinned 2.1.4 binary through `GITHUB_ENV` in CI (`OPENCODE_REAL_EXECUTABLE`, `OPENCODE_WINDOWS_EXECUTABLE`), and `npm run ci:install-opencode:web` exports the pinned 2.6.7 Rune-capable binary (`OPENCODE_REAL_WEB_EXECUTABLE`). Locally, set `OPENCODE_REAL_EXECUTABLE`, `OPENCODE_REAL_WEB_EXECUTABLE`, and/or `OPENCODE_WINDOWS_EXECUTABLE` to the printed paths (`test:obsidian:real-web` falls back to `OPENCODE_REAL_EXECUTABLE`, then `opencode` on `PATH`). GUI runs use separate profiles; serialize local runs under `/tmp/obsidian-opencode-real-app.lock` on Linux. See [testing details](../testing-obsidian.md) for app/installer overrides and platform requirements.
 
 ## Verify the candidate artifact
 
@@ -38,9 +39,10 @@ After `npm run build`, package the three upload assets with the exact checkout S
 node scripts/release-artifact.mjs stage release-artifact "$(git rev-parse HEAD)"
 node scripts/release-artifact.mjs verify release-artifact "$(git rev-parse HEAD)"
 OPENCODE_TEST_PLUGIN_DIR=release-artifact npm run test:obsidian:real
+OPENCODE_TEST_PLUGIN_DIR=release-artifact npm run test:obsidian:real-web
 ```
 
-Set `OPENCODE_TEST_PLUGIN_DIR=release-artifact` for every app test against that candidate. WDIO installs those files into its copied vault even when a command also rebuilds the source tree. The mandatory lifecycle compares all three installed files against `artifact.json`; its runner rejects completion evidence with absent or different asset hashes. In CI, `CI_EXPECTED_SHA` additionally binds checkout, artifact and completion evidence.
+Set `OPENCODE_TEST_PLUGIN_DIR=release-artifact` for every app test against that candidate. WDIO installs those files into its copied vault even when a command also rebuilds the source tree. Both mandatory real suites (`test:obsidian:real` and `test:obsidian:real-web`) compare all three installed files against `artifact.json`; their runners reject stale/empty runs and completion evidence with absent or different asset hashes. In CI, `CI_EXPECTED_SHA` additionally binds checkout, artifact and completion evidence.
 
 `compatibility.yml` packages once, downloads the artifact on every platform, and gates all validation. `release.yml` downloads and verifies that same artifact after validation, checks tag/package/manifest/lockfile/compatibility-map identity and release notes, and publishes those exact assets. A source rebuild after verification cannot change the published bundle.
 

@@ -3,10 +3,12 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { browser, expect } from "@wdio/globals";
 import { resolveOpencodeExecutable } from "../../src/utils/opencodeExecutable";
+import { inspectArtifact, verifyArtifact } from "../../scripts/release-artifact.mjs";
 import { startRealWebService } from "../helpers/realWebService";
 import { captureTerminalBuffer } from "../../scripts/capture-terminal-fixture.mjs";
 
 const artifacts = path.resolve("test-results/obsidian/real-web-ui");
+const requiredChecks = ["open-reload-reuse", "round-trip-switch", "sidebar-placement", "cleanup"] as const;
 
 async function closeSurfaces(): Promise<void> {
 	await browser.execute(async () => {
@@ -54,29 +56,50 @@ async function waitForRune(sessionId: string): Promise<void> {
 	}
 }
 
+// This spec has no optional enable flag and no platform skips. Only the dedicated
+// runner selects it, and that runner also rejects zero/skipped/stale results.
 describe("Real OpenCode Rune web UI", function () {
-	let service: Awaited<ReturnType<typeof startRealWebService>>;
+	let service: Awaited<ReturnType<typeof startRealWebService>> | undefined;
 	let sessionId: string;
 	let previous: any;
+	let environment: { appVersion: string; userAgent: string } | undefined;
+	let artifactSha256: Record<string, string> | undefined;
 	const startedAt = new Date().toISOString();
+	const checks: string[] = [];
 	const results: { test: string; status: string }[] = [];
 
 	before(async function () {
 		this.timeout(60_000);
+		if (!["linux", "darwin", "win32"].includes(process.platform)) throw new Error("Unsupported platform");
 		mkdirSync(artifacts, { recursive: true });
+		rmSync(path.join(artifacts, "passed.json"), { force: true });
 		rmSync(path.join(artifacts, "results.json"), { force: true });
-		const executable = resolveOpencodeExecutable(process.env.OPENCODE_REAL_EXECUTABLE ?? "opencode");
+		environment = await browser.executeObsidian(({ obsidian }) => ({
+			appVersion: obsidian.apiVersion, userAgent: navigator.userAgent,
+		}));
+		if (process.env.OPENCODE_TEST_PLUGIN_DIR) {
+			const candidate = verifyArtifact(process.env.OPENCODE_TEST_PLUGIN_DIR, process.env.CI_EXPECTED_SHA);
+			const installed = await browser.execute(() => {
+				const app = (window as any).app;
+				return { vault: app.vault.adapter.basePath, directory: app.plugins.plugins.opencode.manifest.dir };
+			});
+			artifactSha256 = inspectArtifact(path.resolve(installed.vault, installed.directory));
+			expect(artifactSha256).toEqual(candidate.sha256);
+		}
+		const executable = resolveOpencodeExecutable(
+			process.env.OPENCODE_REAL_WEB_EXECUTABLE ?? process.env.OPENCODE_REAL_EXECUTABLE ?? "opencode"
+		);
 		const vault: string = await browser.execute(() => (window as any).app.vault.adapter.basePath);
 		service = await startRealWebService(executable, vault);
-		sessionId = await service.createSession("Windows Rune real switching");
+		sessionId = await service.createSession("Real Rune web UI switching");
 		previous = await browser.execute(() => {
 			const settings = (window as any).app.plugins.plugins.opencode.settings;
 			return { ...settings, environmentVariables: { ...settings.environmentVariables } };
 		});
 		await closeSurfaces();
-		await browser.execute(async (opencodePath: string, environment: Record<string, string>) => {
+		await browser.execute(async (opencodePath: string, envVars: Record<string, string>) => {
 			const plugin = (window as any).app.plugins.plugins.opencode;
-			Object.assign(plugin.settings, { opencodePath, environmentVariables: environment, newSessionArgs: "", defaultWorkingDirectory: "", defaultView: "web" });
+			Object.assign(plugin.settings, { opencodePath, environmentVariables: envVars, newSessionArgs: "", defaultWorkingDirectory: "", defaultView: "web" });
 			plugin.sessionArgs = null;
 			await plugin.saveSettings();
 		}, executable, service.environment);
@@ -98,6 +121,7 @@ describe("Real OpenCode Rune web UI", function () {
 
 	after(async function () {
 		this.timeout(30_000);
+		let serviceStopped = false;
 		try {
 			await closeSurfaces();
 			if (previous) await browser.execute(async (settings: any) => {
@@ -106,21 +130,46 @@ describe("Real OpenCode Rune web UI", function () {
 				await plugin.saveSettings();
 			}, previous);
 		} finally {
-			await service?.stop();
-			writeFileSync(path.join(artifacts, "results.json"), JSON.stringify({
-				startedAt, completedAt: new Date().toISOString(),
-				platform: process.platform, cliVersion: service?.cliVersion, serviceVersion: service?.version,
-				commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
-				app: await browser.executeObsidian(({ obsidian }) => ({ version: obsidian.apiVersion, userAgent: navigator.userAgent })),
-				results, serviceStopped: true,
-			}, null, 2));
+			try {
+				if (service) {
+					await service.stop();
+					serviceStopped = true;
+					checks.push("cleanup");
+				}
+			} finally {
+				const commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+				const allPassed = serviceStopped
+					&& results.length === 3
+					&& results.every(entry => entry.status === "passed")
+					&& requiredChecks.every(check => checks.includes(check));
+				const summary = {
+					status: allPassed ? "passed" : "failed",
+					startedAt,
+					completedAt: new Date().toISOString(),
+					platform: process.platform,
+					arch: process.arch,
+					commit,
+					appVersion: environment?.appVersion ?? null,
+					userAgent: environment?.userAgent ?? null,
+					cliVersion: service?.cliVersion ?? null,
+					serviceVersion: service?.version ?? null,
+					checks,
+					results,
+					serviceStopped,
+					artifactSha256,
+				};
+				writeFileSync(path.join(artifacts, "results.json"), JSON.stringify(summary, null, 2));
+				if (allPassed) {
+					writeFileSync(path.join(artifacts, "passed.json"), JSON.stringify(summary, null, 2));
+				}
+			}
 		}
 	});
 
 	it("opens real Rune with the public command, reloads it, and reuses the loaded view", async function () {
 		await browser.executeObsidianCommand("opencode:open-web-ui");
 		await waitForRune(sessionId);
-		expect((await webSnapshot()).serviceVersion).toBe(service.version);
+		expect((await webSnapshot()).serviceVersion).toBe(service!.version);
 		await browser.execute(() => {
 			const guest = (window as any).app.workspace.getLeavesOfType("opencode-web")[0].view.guest;
 			(window as any).__realRuneReloaded = false;
@@ -137,6 +186,7 @@ describe("Real OpenCode Rune web UI", function () {
 			await waitForRune(sessionId);
 			expect((await webSnapshot()).leafId).toBe(leafId);
 		}
+		checks.push("open-reload-reuse");
 	});
 
 	it("switches the same real session Web -> Terminal -> Web three times in place", async function () {
@@ -154,6 +204,7 @@ describe("Real OpenCode Rune web UI", function () {
 			await waitForRune(sessionId);
 			expect((await webSnapshot()).leafId).toBe(leafId);
 		}
+		checks.push("round-trip-switch");
 	});
 
 	it("opens real Rune from a fresh sidebar terminal and preserves sidebar placement", async function () {
@@ -169,5 +220,6 @@ describe("Real OpenCode Rune web UI", function () {
 			const app = (window as any).app, leaf = app.workspace.getLeavesOfType("opencode-web")[0];
 			return leaf.getRoot() === app.workspace.rightSplit && leaf.view.guest.getURL().includes("sidebar-closed=1");
 		})).toBe(true);
+		checks.push("sidebar-placement");
 	});
 });

@@ -10,11 +10,11 @@ It does not open, register, modify, or read any existing vault. `wdio-obsidian-s
 
 - Source/manifest lint and the lint-report regression checks.
 - Linux, Windows, and macOS against Obsidian 1.12.7 and dynamically resolved latest stable, using the matching installer (and architecture selected by the runner).
-- Unit tests, typecheck/build, the complete isolated app suite, and a mandatory real OpenCode lifecycle on every matrix entry, installed from one packaged release artifact.
+- Unit tests, typecheck/build, the complete isolated app suite, a mandatory real OpenCode CLI lifecycle (`test:obsidian:real`), and a mandatory real OpenCode Rune web UI suite (`test:obsidian:real-web`) on every matrix entry, installed from one packaged release artifact.
 - The three isolated Linux real V2 focus/Ctrl+Z, folder-drop and session-link cases on both app versions, with pending/empty runs rejected. Session links cover live terminal switching, panel copying without restoring, and resuming with the terminal closed, another session active, or the target already open. Protocol tests use the parameters Obsidian delivers after consuming `vault` for routing.
 - The real Windows #70 hover regression against pinned 1.14.5 and latest stable.
 
-The native OpenCode 2.1.4 package is extracted into a temporary directory and version-checked on each runner. The mandatory lifecycle uses a fresh standalone profile, opens the real home screen, moves focus away and reveals the terminal, types without submitting a model prompt, resizes the sidebar, closes the terminal, reopens it, and verifies that the captured PTY/OpenCode process trees exit. Linux also runs `npm run test:obsidian:real-workflows` with that pinned binary and isolated profiles. The older Windows real-CLI cases remain manual; their legacy CLI/configuration assumptions are documented in the [coverage inventory](manual-verification.md).
+The native OpenCode 2.1.4 package (`npm run ci:install-opencode`) and native OpenCode 2.6.7 Rune-capable package (`npm run ci:install-opencode:web`) are extracted into separate temporary directories and version-checked on each runner. The mandatory CLI lifecycle uses a fresh standalone profile, opens the real home screen, moves focus away and reveals the terminal, types without submitting a model prompt, resizes the sidebar, closes the terminal, reopens it, and verifies that the captured PTY/OpenCode process trees exit. The mandatory real Rune web UI suite starts an isolated foreground 2.6.7 service, checks cold/reloaded Rune rendering, three same-session Web ↔ Terminal round trips, fresh sidebar placement, and service teardown. Linux also runs `npm run test:obsidian:real-workflows` with the pinned 2.1.4 binary and isolated profiles. The older Windows real-CLI cases remain manual; their legacy CLI/configuration assumptions are documented in the [coverage inventory](manual-verification.md).
 
 Run that same mandatory lifecycle locally with:
 
@@ -26,7 +26,7 @@ npm run ci:install-opencode
 npm run test:obsidian:real
 ```
 
-`wdio.real.conf.mts` selects only the mandatory spec and forbids pending/zero-test runs. The runner clears old completion evidence before starting, propagates app-run failures, then requires a fresh completion record for the actual OS and (in CI) expected commit with all six lifecycle checks. `npm run test:ci` tests missing/stale evidence, failed app runs, incorrect platform/commit, missing cleanup coverage, and successful completion. The dedicated Windows hover configuration also rejects skipped/zero-test runs.
+`wdio.real.conf.mts` and `wdio.real-web.conf.mts` each select only their mandatory spec and forbid pending/zero-test runs. Both runners (`scripts/run-real-opencode-tests.mjs` and `scripts/run-real-web-ui-tests.mjs`) clear old completion evidence before starting, propagate app-run failures, then require a fresh completion record (`passed.json`) for the actual OS and (in CI) expected commit with every required check and matching installed asset hashes. `npm run test:ci` tests missing/stale evidence, failed app runs, incorrect platform/commit, missing cleanup/check coverage, pre-2.6 Rune service rejection, installer target separation, workflow wiring, and successful completion. The dedicated Windows hover configuration also rejects skipped/zero-test runs.
 
 The shared final gate runs even after upstream failure and rejects failed, skipped, or cancelled jobs. PR CI exposes a stable **Required compatibility** check, including merge-queue events. After reviewing/pushing these local changes, repository branch protection must require that check and prevent bypass if merges should be blocked; workflow files alone do not configure GitHub branch protection. No repository settings were changed as part of this local preparation.
 
@@ -54,16 +54,16 @@ On the first run, the service downloads a compatible Obsidian installer and app 
 
 ### Real Rune web UI
 
-`npm run test:obsidian:real-web` runs a separate real OpenCode v2.6+ suite, with no stubs or model prompts. Set `OPENCODE_REAL_EXECUTABLE` to a Rune-capable CLI; the CI installer's pinned 2.1.4 binary cannot run this suite. For example, on Windows with the desktop-bundled 2.6.7 CLI:
+`npm run test:obsidian:real-web` runs the mandatory real OpenCode v2.6+ Rune suite across Linux, Windows, and macOS (Obsidian 1.12.7 and latest) in `compatibility.yml`, with no stubs or model prompts. In CI, `npm run ci:install-opencode:web` installs the pinned 2.6.7 native package and exports `OPENCODE_REAL_WEB_EXECUTABLE` so the existing 2.1.4 CLI coverage (`OPENCODE_REAL_EXECUTABLE`) remains unchanged. Locally, run `npm run ci:install-opencode:web` or point `OPENCODE_REAL_WEB_EXECUTABLE` (or `OPENCODE_REAL_EXECUTABLE`) to any Rune-capable v2.6+ CLI. For example, on Windows with a local 2.6.7 CLI:
 
 ```powershell
-$env:OPENCODE_REAL_EXECUTABLE = "$env:LOCALAPPDATA\Programs\@opencode-aidesktop\opencode-cli.exe"
+$env:OPENCODE_REAL_WEB_EXECUTABLE = "$env:LOCALAPPDATA\Programs\@opencode-aidesktop\opencode-cli.exe"
 $env:OBSIDIAN_VERSION = '1.14.5'
 $env:OBSIDIAN_INSTALLER_VERSION = '1.14.5'
 npm run test:obsidian:real-web
 ```
 
-The suite starts a foreground service with fresh config, data, cache, and state directories, and uses a copied test vault. It creates an empty session through the real API, verifies Rune's canvas and semantic composer after cold boot and a completed reload, repeats the public Open web UI command, switches the same session Web → Terminal → Web three times, and checks fresh sidebar Terminal → Web placement. Cleanup closes the plugin surfaces and terminates the owned foreground service (including its process tree on Windows). `test-results/obsidian/real-web-ui/` contains screenshots, redacted view snapshots, terminal buffer captures when applicable, and a timestamped result record. The dedicated configuration rejects pending/zero-test runs. This suite is separate from the normal stub-backed web smoke test and is not currently wired into CI.
+The suite starts a foreground service with fresh config, data, cache, and state directories, and uses a copied test vault. When `OPENCODE_TEST_PLUGIN_DIR` is set, it verifies that all three installed plugin assets in the copied vault match `artifact.json`. It creates an empty session through the real API, verifies Rune's canvas and semantic composer after cold boot and a completed reload, repeats the public Open web UI command, switches the same session Web → Terminal → Web three times, and checks fresh sidebar Terminal → Web placement. Cleanup closes the plugin surfaces and terminates the owned foreground service process tree. `test-results/obsidian/real-web-ui/` contains screenshots, redacted view snapshots, terminal buffer captures when applicable, a diagnostic `results.json`, and the completion proof `passed.json` enforced by `scripts/run-real-web-ui-tests.mjs`. Both the WDIO config and runner reject pending, empty, stale, or incomplete runs.
 
 ### Other native workflows
 
