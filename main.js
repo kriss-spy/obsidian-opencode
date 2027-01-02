@@ -18691,7 +18691,7 @@ var require_websocket = __commonJS({
     "use strict";
     var EventEmitter = require("events");
     var https = require("https");
-    var http2 = require("http");
+    var http3 = require("http");
     var net = require("net");
     var querystring = require("querystring");
     var tls = require("tls");
@@ -19250,7 +19250,7 @@ var require_websocket = __commonJS({
       }
       const defaultPort = isSecure ? 443 : 80;
       const key = randomBytes2(16).toString("base64");
-      const request2 = isSecure ? https.request : http2.request;
+      const request2 = isSecure ? https.request : http3.request;
       const protocolSet = /* @__PURE__ */ new Set();
       let perMessageDeflate;
       opts.createConnection = opts.createConnection || (isSecure ? tlsConnect : netConnect);
@@ -19785,7 +19785,7 @@ var require_websocket_server = __commonJS({
   "node_modules/ws/lib/websocket-server.js"(exports2, module2) {
     "use strict";
     var EventEmitter = require("events");
-    var http2 = require("http");
+    var http3 = require("http");
     var { Duplex } = require("stream");
     var { createHash: createHash2 } = require("crypto");
     var extension2 = require_extension();
@@ -19869,8 +19869,8 @@ var require_websocket_server = __commonJS({
           );
         }
         if (options.port != null) {
-          this._server = http2.createServer((req, res) => {
-            const body = http2.STATUS_CODES[426];
+          this._server = http3.createServer((req, res) => {
+            const body = http3.STATUS_CODES[426];
             res.writeHead(426, {
               Connection: "Upgrade",
               "Content-Length": body.length,
@@ -20163,7 +20163,7 @@ var require_websocket_server = __commonJS({
       this.destroy();
     }
     function abortHandshake(socket, code, message, headers) {
-      message = message || http2.STATUS_CODES[code];
+      message = message || http3.STATUS_CODES[code];
       headers = {
         Connection: "close",
         "Content-Type": "text/html",
@@ -20172,7 +20172,7 @@ var require_websocket_server = __commonJS({
       };
       socket.once("finish", socket.destroy);
       socket.end(
-        `HTTP/1.1 ${code} ${http2.STATUS_CODES[code]}\r
+        `HTTP/1.1 ${code} ${http3.STATUS_CODES[code]}\r
 ` + Object.keys(headers).map((h) => `${h}: ${headers[h]}`).join("\r\n") + "\r\n\r\n" + message
       );
     }
@@ -20194,7 +20194,7 @@ __export(main_exports, {
   default: () => OpencodePlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian13 = require("obsidian");
+var import_obsidian11 = require("obsidian");
 var path15 = __toESM(require("node:path"));
 var import_node_fs6 = require("node:fs");
 
@@ -20548,7 +20548,8 @@ function loopbackHttpRequest(options) {
       port: parsed.port ? Number.parseInt(parsed.port, 10) : 80,
       path: `${parsed.pathname}${parsed.search}`,
       method: (_b = options.method) != null ? _b : "GET",
-      headers
+      headers,
+      agent: options.agent
     }, (res) => {
       const chunks = [];
       res.on("data", (chunk) => {
@@ -24800,404 +24801,10 @@ ${message}\r
   }
 };
 
-// src/views/conversationView.ts
-var import_obsidian7 = require("obsidian");
-
-// src/modules/sessionExporter.ts
-var import_obsidian6 = require("obsidian");
-var moment = import_obsidian6.moment;
-var SessionExporter = class {
-  constructor(app) {
-    this.app = app;
-  }
-  async exportToNote(session, data) {
-    const fileName = `OpenCode/${session.title.replace(/[^a-zA-Z0-9\u4e00-\u9fa5\-_ ]/g, "_")}.md`;
-    const folder = "OpenCode";
-    try {
-      await this.app.vault.createFolder(folder);
-    } catch (e) {
-    }
-    let content = this.buildMarkdown(session, data);
-    try {
-      const existing = this.app.vault.getAbstractFileByPath(fileName);
-      if (existing instanceof import_obsidian6.TFile) {
-        await this.app.vault.modify(existing, content);
-        new import_obsidian6.Notice(`Updated ${fileName}`);
-      } else {
-        const file = await this.app.vault.create(fileName, content);
-        new import_obsidian6.Notice(`Created ${file.name}`);
-      }
-    } catch (e) {
-      console.error(e);
-      new import_obsidian6.Notice("Failed to create note");
-    }
-  }
-  buildMarkdown(session, data) {
-    var _a;
-    let content = `---
-`;
-    content += `opencode-session: ${session.id}
-`;
-    content += `opencode-model: ${((_a = data.info.model) == null ? void 0 : _a.id) || "unknown"}
-`;
-    content += `opencode-agent: ${data.info.agent || "default"}
-`;
-    content += `opencode-cost: ${data.info.cost || 0}
-`;
-    content += `opencode-created: ${moment(data.info.time.created).format("YYYY-MM-DD HH:mm:ss")}
-`;
-    content += `opencode-updated: ${moment(data.info.time.updated).format("YYYY-MM-DD HH:mm:ss")}
-`;
-    content += `---
-
-`;
-    content += `# ${session.title}
-
-`;
-    for (const msg of data.messages) {
-      const role = msg.info.role === "assistant" ? "Assistant" : "User";
-      content += `## ${role}
-
-`;
-      for (const part of msg.parts) {
-        if (part.type === "text" && part.text) {
-          content += `${part.text}
-
-`;
-        } else if (part.type === "step-start") {
-          content += `*(thinking...)*
-
-`;
-        } else if (part.type === "tool-call") {
-          content += `*(tool call)*
-
-`;
-        }
-      }
-    }
-    return content;
-  }
-};
-
-// src/views/conversationErrors.ts
-function sessionListErrorMessage(error) {
-  if (error instanceof IncompatibleCliError) return error.message;
-  if (error instanceof CliNotFoundError) {
-    return "OpenCode could not be found. Set the executable path in plugin settings, then retry.";
-  }
-  if (error instanceof CliPermissionError) {
-    return "OpenCode could not be started because access was denied. Check the executable and sandbox permissions.";
-  }
-  if (error instanceof UnsupportedCliError) {
-    return "Session browsing is not supported by this OpenCode CLI version.";
-  }
-  if (error instanceof MalformedCliOutputError) {
-    return "OpenCode returned invalid session data. Check the configured CLI version and retry.";
-  }
-  if (error instanceof CliCommandError) {
-    return "OpenCode failed while loading sessions. Check the developer console for command details.";
-  }
-  return "Could not run OpenCode to load sessions.";
-}
-
-// src/views/conversationView.ts
-var moment2 = import_obsidian7.moment;
-var OPENCODE_CONVERSATION_VIEW_TYPE = "opencode-conversations";
-var OpencodeConversationView = class extends import_obsidian7.ItemView {
-  constructor(leaf, plugin) {
-    super(leaf);
-    this.plugin = plugin;
-    this.sessions = [];
-    this.listContainer = null;
-    this.detailContainer = null;
-    this.mainContainer = null;
-    this.cliGeneration = "stable";
-    this.exporter = new SessionExporter(this.app);
-  }
-  createClient() {
-    const cwd = this.plugin.settings.defaultWorkingDirectory || this.plugin.vaultRoot;
-    return new OpencodeClient(this.plugin.settings.opencodePath, cwd, this.plugin.settings.environmentVariables);
-  }
-  getViewType() {
-    return OPENCODE_CONVERSATION_VIEW_TYPE;
-  }
-  getDisplayText() {
-    return "Opencode conversations";
-  }
-  getIcon() {
-    return "message-circle";
-  }
-  async onOpen() {
-    const container = this.containerEl.children[1];
-    container.empty();
-    container.addClass("opencode-conversation-container");
-    const header = container.createDiv({ cls: "opencode-conversation-header" });
-    header.createEl("h3", { text: "Opencode sessions" });
-    const headerActions = header.createDiv({ cls: "opencode-conversation-header-actions" });
-    const newSessionBtn = headerActions.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "New session" } });
-    (0, import_obsidian7.setIcon)(newSessionBtn, "plus");
-    newSessionBtn.addEventListener("click", () => {
-      void this.plugin.newSession();
-    });
-    const refreshBtn = headerActions.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Refresh sessions" } });
-    const svg = refreshBtn.createSvg("svg", { attr: { xmlns: "http://www.w3.org/2000/svg", width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" } });
-    svg.createSvg("path", { attr: { d: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" } });
-    svg.createSvg("path", { attr: { d: "M3 3v5h5" } });
-    svg.createSvg("path", { attr: { d: "M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" } });
-    svg.createSvg("path", { attr: { d: "M16 16h5v5" } });
-    refreshBtn.addEventListener("click", () => {
-      void this.loadSessions();
-    });
-    const main = container.createDiv({ cls: "opencode-conversation-main" });
-    this.mainContainer = main;
-    this.listContainer = main.createDiv({ cls: "opencode-session-list" });
-    const splitter = main.createDiv({
-      cls: "opencode-session-splitter",
-      attr: {
-        role: "separator",
-        "aria-label": "Resize session list",
-        "aria-orientation": "vertical",
-        tabindex: "0"
-      }
-    });
-    this.detailContainer = main.createDiv({ cls: "opencode-session-detail" });
-    const minimumListWidth = 140;
-    const resizeList = (width) => {
-      if (!this.listContainer) return;
-      const availableWidth = main.clientWidth;
-      const reservedDetailWidth = Math.min(240, Math.max(100, availableWidth * 0.35));
-      const maximumListWidth = availableWidth > 0 ? Math.max(minimumListWidth, availableWidth - reservedDetailWidth - splitter.offsetWidth) : Math.max(minimumListWidth, width);
-      const nextWidth = Math.round(Math.min(maximumListWidth, Math.max(minimumListWidth, width)));
-      this.listContainer.style.width = `${nextWidth}px`;
-      splitter.setAttribute("aria-valuemin", String(minimumListWidth));
-      splitter.setAttribute("aria-valuemax", String(Math.round(maximumListWidth)));
-      splitter.setAttribute("aria-valuenow", String(nextWidth));
-    };
-    resizeList(this.listContainer.getBoundingClientRect().width || 280);
-    const resizeObserver = new ResizeObserver(() => {
-      if (this.listContainer) resizeList(this.listContainer.getBoundingClientRect().width);
-    });
-    resizeObserver.observe(main);
-    this.register(() => resizeObserver.disconnect());
-    let dragStartX = 0;
-    let dragStartWidth = 0;
-    let activePointerId = null;
-    splitter.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || activePointerId !== null || !this.listContainer) return;
-      activePointerId = event.pointerId;
-      dragStartX = event.clientX;
-      dragStartWidth = this.listContainer.getBoundingClientRect().width;
-      splitter.setPointerCapture(event.pointerId);
-      splitter.addClass("is-resizing");
-      event.preventDefault();
-    });
-    splitter.addEventListener("pointermove", (event) => {
-      if (event.pointerId !== activePointerId || !splitter.hasPointerCapture(event.pointerId)) return;
-      resizeList(dragStartWidth + event.clientX - dragStartX);
-    });
-    const finishResize = (event) => {
-      if (event.pointerId !== activePointerId) return;
-      activePointerId = null;
-      if (splitter.hasPointerCapture(event.pointerId)) splitter.releasePointerCapture(event.pointerId);
-      splitter.removeClass("is-resizing");
-    };
-    splitter.addEventListener("pointerup", finishResize);
-    splitter.addEventListener("pointercancel", finishResize);
-    splitter.addEventListener("lostpointercapture", (event) => {
-      if (event.pointerId !== activePointerId) return;
-      activePointerId = null;
-      splitter.removeClass("is-resizing");
-    });
-    splitter.addEventListener("keydown", (event) => {
-      if (!this.listContainer || event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      const direction = event.key === "ArrowLeft" ? -1 : 1;
-      resizeList(this.listContainer.getBoundingClientRect().width + direction * 16);
-      event.preventDefault();
-    });
-    await this.loadSessions();
-  }
-  async loadSessions() {
-    var _a;
-    if (!this.listContainer) return;
-    this.listContainer.empty();
-    (_a = this.mainContainer) == null ? void 0 : _a.removeClass("is-error");
-    this.listContainer.createDiv({ cls: "opencode-loading", text: "Loading sessions..." });
-    try {
-      const client = this.createClient();
-      const compatibility = await client.checkCompatibility();
-      this.cliGeneration = compatibility.generation;
-      this.sessions = await client.listSessions(compatibility.generation);
-    } catch (error) {
-      console.error("Unable to load OpenCode sessions", error);
-      this.sessions = [];
-      this.renderSessionListError(error);
-      return;
-    }
-    this.listContainer.empty();
-    if (this.sessions.length === 0) {
-      this.listContainer.createDiv({ cls: "opencode-empty", text: "No sessions found." });
-      return;
-    }
-    const sorted = [...this.sessions].sort((a, b) => b.updated - a.updated);
-    for (const session of sorted) {
-      const item = this.listContainer.createDiv({ cls: "opencode-session-item" });
-      item.createDiv({ cls: "opencode-session-title", text: session.title || "Untitled" });
-      const meta = item.createDiv({ cls: "opencode-session-meta" });
-      meta.createSpan({ text: moment2(session.updated).format("YYYY-MM-DD HH:mm") });
-      item.addEventListener("click", () => {
-        var _a2;
-        (_a2 = this.listContainer) == null ? void 0 : _a2.querySelectorAll(".opencode-session-item").forEach((el) => el.removeClass("is-active"));
-        item.addClass("is-active");
-        void this.showSessionDetail(session);
-      });
-    }
-  }
-  renderSessionListError(error) {
-    var _a;
-    if (!this.listContainer) return;
-    (_a = this.mainContainer) == null ? void 0 : _a.addClass("is-error");
-    this.listContainer.empty();
-    this.listContainer.style.removeProperty("width");
-    const errorContainer = this.listContainer.createDiv({ cls: "opencode-session-error" });
-    errorContainer.createDiv({ cls: "opencode-error", text: sessionListErrorMessage(error) });
-    const actions = errorContainer.createDiv({ cls: "opencode-session-error-actions" });
-    const retryButton = actions.createEl("button", { text: "Retry", cls: "mod-cta" });
-    retryButton.addEventListener("click", () => {
-      void this.loadSessions();
-    });
-    const settingsButton = actions.createEl("button", { text: "Open settings" });
-    settingsButton.addEventListener("click", () => this.plugin.openSettings());
-  }
-  async showSessionDetail(session) {
-    var _a, _b, _c, _d, _e;
-    if (!this.detailContainer) return;
-    this.detailContainer.empty();
-    this.detailContainer.createEl("h4", { text: session.title || "Untitled" });
-    const actions = this.detailContainer.createDiv({ cls: "opencode-session-actions" });
-    const restoreBtn = actions.createEl("button", { text: "Restore in terminal", cls: "mod-cta" });
-    restoreBtn.addEventListener("click", () => {
-      void this.plugin.openTerminalWithSession(session.id, session.directory);
-    });
-    if (this.cliGeneration === "v2") {
-      const openWebBtn = actions.createEl("button", { text: "Open in web UI", attr: { type: "button" } });
-      openWebBtn.addEventListener("click", () => {
-        void this.plugin.openWebWithSession(session.id, session.directory);
-      });
-    }
-    const exportBtn = actions.createEl("button", { text: "Export to note" });
-    exportBtn.addEventListener("click", () => {
-      void this.exportSessionToNote(session);
-    });
-    const copyLinkBtn = actions.createEl("button", { text: "Copy session link", attr: { type: "button", "aria-label": "Copy session link" } });
-    copyLinkBtn.addEventListener("click", () => {
-      void this.plugin.copySessionLink(session);
-    });
-    const deleteBtn = actions.createEl("button", { text: "Delete", cls: "mod-warning" });
-    deleteBtn.addEventListener("click", () => {
-      new ConfirmDeleteModal(this.app, session.title, async () => {
-        var _a2;
-        const ok = await this.createClient().deleteSession(session.id);
-        if (ok) {
-          new import_obsidian7.Notice("Session deleted");
-          void this.loadSessions();
-          (_a2 = this.detailContainer) == null ? void 0 : _a2.empty();
-        }
-      }).open();
-    });
-    this.detailContainer.createDiv({ cls: "opencode-loading", text: "Loading conversation..." });
-    let data;
-    try {
-      data = await this.createClient().exportSession(session.id, this.cliGeneration);
-    } catch (error) {
-      (_a = this.detailContainer.querySelector(".opencode-loading")) == null ? void 0 : _a.remove();
-      if (error instanceof ExportTooLargeError) {
-        this.detailContainer.createDiv({ cls: "opencode-warning", text: "Session too large to preview." });
-      } else {
-        this.detailContainer.createDiv({ cls: "opencode-error", text: "Failed to load conversation." });
-      }
-      return;
-    }
-    (_b = this.detailContainer.querySelector(".opencode-loading")) == null ? void 0 : _b.remove();
-    if (!data) {
-      this.detailContainer.createDiv({ cls: "opencode-error", text: "Failed to load conversation." });
-      return;
-    }
-    const info = this.detailContainer.createDiv({ cls: "opencode-session-info" });
-    info.createDiv({ text: `Model: ${((_c = data.info.model) == null ? void 0 : _c.id) || "unknown"}` });
-    info.createDiv({ text: `Agent: ${data.info.agent || "default"}` });
-    info.createDiv({ text: `Tokens: ${((_d = data.info.tokens) == null ? void 0 : _d.input) || 0} in / ${((_e = data.info.tokens) == null ? void 0 : _e.output) || 0} out` });
-    info.createDiv({ text: `Cost: $${(data.info.cost || 0).toFixed(4)}` });
-    const messages = this.detailContainer.createDiv({ cls: "opencode-messages" });
-    for (const msg of data.messages) {
-      const msgEl = messages.createDiv({ cls: `opencode-message opencode-message-${msg.info.role}` });
-      const header = msgEl.createDiv({ cls: "opencode-message-header" });
-      header.createSpan({
-        cls: "opencode-message-role",
-        text: msg.info.role === "assistant" ? "AGENT" : msg.info.role
-      });
-      header.createSpan({ cls: "opencode-message-time", text: moment2(msg.info.time.created).format("HH:mm:ss") });
-      const body = msgEl.createDiv({ cls: "opencode-message-body" });
-      for (const part of msg.parts) {
-        if (part.type === "text" && part.text) {
-          const p = body.createDiv({ cls: "opencode-message-text" });
-          p.innerText = part.text;
-        } else if (part.type === "step-start") {
-          body.createDiv({ cls: "opencode-message-step", text: "[thinking...]" });
-        } else if (part.type === "tool-call") {
-          body.createDiv({ cls: "opencode-message-tool", text: `[tool: ${part.name || part.type}]` });
-        }
-      }
-    }
-  }
-  async exportSessionToNote(session) {
-    try {
-      const data = await this.createClient().exportSession(session.id, this.cliGeneration);
-      if (!data) {
-        new import_obsidian7.Notice("Failed to export session");
-        return;
-      }
-      await this.exporter.exportToNote(session, data);
-    } catch (error) {
-      if (error instanceof ExportTooLargeError) {
-        new import_obsidian7.Notice("Session too large to export to note.");
-      } else {
-        new import_obsidian7.Notice("Failed to export session.");
-      }
-    }
-  }
-  async onClose() {
-  }
-};
-var ConfirmDeleteModal = class extends import_obsidian7.Modal {
-  constructor(app, title, onConfirm) {
-    super(app);
-    this.title = title;
-    this.onConfirm = onConfirm;
-  }
-  onOpen() {
-    const { contentEl } = this;
-    contentEl.empty();
-    contentEl.createEl("p", {
-      text: `Delete session "${this.title}"? This cannot be undone.`
-    });
-    const buttonRow = contentEl.createDiv({ cls: "modal-button-container" });
-    const cancelBtn = buttonRow.createEl("button", { text: "Cancel" });
-    cancelBtn.addEventListener("click", () => this.close());
-    const confirmBtn = buttonRow.createEl("button", { text: "Delete", cls: "mod-warning" });
-    confirmBtn.addEventListener("click", () => {
-      void this.onConfirm();
-      this.close();
-    });
-  }
-  onClose() {
-    this.contentEl.empty();
-  }
-};
-
 // src/views/opencodeWebView.ts
 var fs7 = __toESM(require("node:fs"));
 var path10 = __toESM(require("node:path"));
-var import_obsidian8 = require("obsidian");
+var import_obsidian6 = require("obsidian");
 
 // src/icons.ts
 var OPENCODE_ICON_ID = "opencode-logo";
@@ -25583,7 +25190,7 @@ var StockRuneAdapter = class {
 // src/views/opencodeWebView.ts
 var OPENCODE_WEB_VIEW_TYPE = "opencode-web";
 var ERR_ABORTED = -3;
-var OpencodeWebView = class _OpencodeWebView extends import_obsidian8.ItemView {
+var OpencodeWebView = class _OpencodeWebView extends import_obsidian6.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -25792,9 +25399,9 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian8.ItemView {
         if (inserted) return;
         try {
           await navigator.clipboard.writeText(formatted);
-          new import_obsidian8.Notice("Copied dropped path reference to clipboard. Paste it into the web UI composer, or switch to terminal for direct attachments.");
+          new import_obsidian6.Notice("Copied dropped path reference to clipboard. Paste it into the web UI composer, or switch to terminal for direct attachments.");
         } catch (e) {
-          new import_obsidian8.Notice("Could not insert dropped path into the web UI composer. Open a session first or copy the path manually.");
+          new import_obsidian6.Notice("Could not insert dropped path into the web UI composer. Open a session first or copy the path manually.");
         }
       })();
     };
@@ -26121,11 +25728,136 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian8.ItemView {
 };
 
 // src/views/noteSessionsView.ts
-var import_obsidian9 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 
 // src/modules/noteSessionAttribution.ts
 var import_node_fs4 = require("node:fs");
+var http2 = __toESM(require("node:http"));
 var path11 = __toESM(require("node:path"));
+
+// src/modules/sessionErrors.ts
+function sessionListErrorMessage(error) {
+  if (error instanceof IncompatibleCliError) return error.message;
+  if (error instanceof CliNotFoundError) {
+    return "OpenCode could not be found. Set the executable path in plugin settings, then retry.";
+  }
+  if (error instanceof CliPermissionError) {
+    return "OpenCode could not be started because access was denied. Check the executable and sandbox permissions.";
+  }
+  if (error instanceof UnsupportedCliError) {
+    return "Session browsing is not supported by this OpenCode CLI version.";
+  }
+  if (error instanceof MalformedCliOutputError) {
+    return "OpenCode returned invalid session data. Check the configured CLI version and retry.";
+  }
+  if (error instanceof CliCommandError) {
+    return "OpenCode failed while loading sessions. Check the developer console for command details.";
+  }
+  return "Could not run OpenCode to load sessions.";
+}
+
+// src/modules/noteSessionAttribution.ts
+var DEFAULT_OPENCODE_BASENAMES = /* @__PURE__ */ new Set(["opencode", "opencode2"]);
+var SAFE_SERVICE_SESSION_ID_RE = /^[a-zA-Z0-9._:-]+$/;
+function shouldPreferServiceHttp(opencodePath) {
+  const trimmed = opencodePath.trim();
+  if (!trimmed) return true;
+  const base = path11.basename(trimmed.replace(/\\/g, "/")).replace(/\.(?:exe|cmd|bat|ps1)$/i, "").toLowerCase();
+  return DEFAULT_OPENCODE_BASENAMES.has(base);
+}
+var ServiceFirstNoteAttributionSource = class {
+  constructor(options) {
+    this.activeService = null;
+    var _a, _b, _c, _d, _e;
+    this.opencodePath = options.opencodePath;
+    this.cwd = options.cwd;
+    this.fallback = options.fallback;
+    this.discoverService = (_a = options.discoverService) != null ? _a : (() => discoverOpencodeService({
+      configuredEnvironment: options.environmentVariables
+    }));
+    this.request = (_b = options.request) != null ? _b : loopbackHttpRequest;
+    this.agent = options.request ? void 0 : new http2.Agent({ keepAlive: true, maxSockets: 16 });
+    this.httpConcurrency = (_c = options.httpConcurrency) != null ? _c : 12;
+    this.fallbackConcurrency = (_d = options.fallbackConcurrency) != null ? _d : 4;
+    this.timeoutMs = (_e = options.timeoutMs) != null ? _e : 5e3;
+  }
+  get preferredConcurrency() {
+    return this.activeService ? this.httpConcurrency : this.fallbackConcurrency;
+  }
+  dispose() {
+    var _a, _b, _c;
+    this.activeService = null;
+    (_a = this.agent) == null ? void 0 : _a.destroy();
+    (_c = (_b = this.fallback).dispose) == null ? void 0 : _c.call(_b);
+  }
+  async checkCompatibility() {
+    if (shouldPreferServiceHttp(this.opencodePath)) {
+      try {
+        const discovery = await this.discoverService();
+        if (discovery.status === "ready") {
+          this.activeService = discovery.service;
+          return { generation: "v2" };
+        }
+      } catch (e) {
+      }
+    }
+    this.activeService = null;
+    return this.fallback.checkCompatibility();
+  }
+  async listV2SessionsPage(options = {}) {
+    var _a;
+    const service = this.activeService;
+    if (service) {
+      const limit = (_a = options.limit) != null ? _a : 50;
+      const query = `/api/session?directory=${encodeURIComponent(this.cwd)}&roots=true&limit=${limit}${options.cursor ? `&cursor=${encodeURIComponent(options.cursor)}` : "&order=desc"}`;
+      try {
+        const response = await this.request({
+          url: `${service.url}${query}`,
+          method: "GET",
+          headers: { Authorization: buildBasicAuthHeader(service.password) },
+          timeoutMs: this.timeoutMs,
+          agent: this.agent
+        });
+        if (response.status >= 200 && response.status < 300) {
+          return parseV2SessionPage(response.body);
+        }
+      } catch (e) {
+      }
+      this.activeService = null;
+    }
+    try {
+      return await this.fallback.listV2SessionsPage(options);
+    } catch (error) {
+      if (error instanceof OpencodeError) throw error;
+      throw new MalformedCliOutputError(error);
+    }
+  }
+  async listV2SessionMessagesPage(sessionId, options = {}) {
+    var _a;
+    if (!SAFE_SERVICE_SESSION_ID_RE.test(sessionId)) {
+      throw new Error(`Invalid session ID: ${sessionId}`);
+    }
+    const service = this.activeService;
+    if (service) {
+      const limit = (_a = options.limit) != null ? _a : 50;
+      const query = `/api/session/${encodeURIComponent(sessionId)}/message?limit=${limit}${options.cursor ? `&cursor=${encodeURIComponent(options.cursor)}` : "&order=desc"}`;
+      try {
+        const response = await this.request({
+          url: `${service.url}${query}`,
+          method: "GET",
+          headers: { Authorization: buildBasicAuthHeader(service.password) },
+          timeoutMs: this.timeoutMs,
+          agent: this.agent
+        });
+        if (response.status >= 200 && response.status < 300) {
+          return parseV2MessagePage(response.body);
+        }
+      } catch (e) {
+      }
+    }
+    return this.fallback.listV2SessionMessagesPage(sessionId, options);
+  }
+};
 var EDIT_TOOL_NAMES = /* @__PURE__ */ new Set([
   "edit",
   "write",
@@ -26567,13 +26299,13 @@ async function mapWithConcurrency(items, concurrency, worker) {
 var NoteSessionAttributionIndex = class {
   constructor(options) {
     this.sessionCache = /* @__PURE__ */ new Map();
-    var _a, _b, _c, _d;
+    var _a, _b, _c;
     this.source = options.source;
     this.vaultRoot = options.vaultRoot;
     this.maxSessions = (_a = options.maxSessions) != null ? _a : 50;
     this.maxMessagePagesPerSession = (_b = options.maxMessagePagesPerSession) != null ? _b : 10;
     this.pageSize = (_c = options.pageSize) != null ? _c : 50;
-    this.concurrency = (_d = options.concurrency) != null ? _d : 4;
+    this.concurrency = options.concurrency;
     this.pathOptions = {
       platform: options.platform,
       realpath: options.realpath
@@ -26582,7 +26314,13 @@ var NoteSessionAttributionIndex = class {
   clearCache() {
     this.sessionCache.clear();
   }
+  dispose() {
+    var _a, _b;
+    this.sessionCache.clear();
+    (_b = (_a = this.source).dispose) == null ? void 0 : _b.call(_a);
+  }
   async getSessionsForNote(noteRelativePath, options = {}) {
+    var _a, _b;
     if (!noteRelativePath || !noteRelativePath.trim()) {
       return { status: "no-active-note" };
     }
@@ -26653,8 +26391,54 @@ var NoteSessionAttributionIndex = class {
     }
     sessions.sort((a, b) => b.updated - a.updated || a.id.localeCompare(b.id));
     const targetCanonicalPath = canonicalizeFilePath(noteRelativePath, this.vaultRoot, this.pathOptions);
-    const scanOutcomes = await mapWithConcurrency(sessions, this.concurrency, async (session) => {
-      return this.scanSession(session);
+    const concurrency = (_b = (_a = this.concurrency) != null ? _a : this.source.preferredConcurrency) != null ? _b : 4;
+    const progressiveEntries = [];
+    let completedCount = 0;
+    const buildEntry = (session, matchedEdits) => {
+      const latestEdit = matchedEdits[0];
+      const earliestEdit = matchedEdits[matchedEdits.length - 1];
+      const rollup = summarizeSessionEdits(matchedEdits);
+      return {
+        session,
+        edits: matchedEdits,
+        latestEditAt: latestEdit.timestamp,
+        earliestEditAt: earliestEdit.timestamp,
+        totalAdditions: rollup.totalAdditions,
+        totalDeletions: rollup.totalDeletions,
+        summary: rollup.summary,
+        diffPreview: latestEdit.diffPreview,
+        diffTruncated: latestEdit.diffTruncated,
+        revertState: rollup.revertState,
+        latestMessageId: latestEdit.messageId,
+        latestToolCallId: latestEdit.toolCallId
+      };
+    };
+    const sortEntries = (list) => {
+      list.sort((a, b) => b.latestEditAt - a.latestEditAt || b.session.updated - a.session.updated || a.session.id.localeCompare(b.session.id));
+    };
+    const scanOutcomes = await mapWithConcurrency(sessions, concurrency, async (session) => {
+      const outcome = await this.scanSession(session);
+      completedCount += 1;
+      if (options.onProgress) {
+        let matched = false;
+        if (outcome.status === "ok") {
+          const matchedEdits = outcome.editsByFile.get(targetCanonicalPath);
+          if (matchedEdits && matchedEdits.length > 0) {
+            progressiveEntries.push(buildEntry(session, matchedEdits));
+            sortEntries(progressiveEntries);
+            matched = true;
+          }
+        }
+        if (matched || completedCount === 1 || completedCount % 8 === 0 || completedCount === sessions.length) {
+          options.onProgress({
+            notePath: noteRelativePath,
+            entries: [...progressiveEntries],
+            scannedSessions: completedCount,
+            totalSessions: sessions.length
+          });
+        }
+      }
+      return outcome;
     });
     const entries = [];
     let failedSessionCount = 0;
@@ -26673,23 +26457,7 @@ var NoteSessionAttributionIndex = class {
       }
       const matchedEdits = outcome.editsByFile.get(targetCanonicalPath);
       if (!matchedEdits || matchedEdits.length === 0) continue;
-      const latestEdit = matchedEdits[0];
-      const earliestEdit = matchedEdits[matchedEdits.length - 1];
-      const rollup = summarizeSessionEdits(matchedEdits);
-      entries.push({
-        session,
-        edits: matchedEdits,
-        latestEditAt: latestEdit.timestamp,
-        earliestEditAt: earliestEdit.timestamp,
-        totalAdditions: rollup.totalAdditions,
-        totalDeletions: rollup.totalDeletions,
-        summary: rollup.summary,
-        diffPreview: latestEdit.diffPreview,
-        diffTruncated: latestEdit.diffTruncated,
-        revertState: rollup.revertState,
-        latestMessageId: latestEdit.messageId,
-        latestToolCallId: latestEdit.toolCallId
-      });
+      entries.push(buildEntry(session, matchedEdits));
     }
     if (sessions.length > 0 && failedSessionCount === sessions.length) {
       return {
@@ -26699,7 +26467,7 @@ var NoteSessionAttributionIndex = class {
         error: firstScanError
       };
     }
-    entries.sort((a, b) => b.latestEditAt - a.latestEditAt || b.session.updated - a.session.updated || a.session.id.localeCompare(b.session.id));
+    sortEntries(entries);
     const incompleteReasons = [];
     if (sessionListTruncated) {
       incompleteReasons.push(`Scanned the ${this.maxSessions} most recent sessions; older sessions were not checked.`);
@@ -26771,10 +26539,10 @@ var NoteSessionAttributionIndex = class {
 };
 
 // src/views/noteSessionsView.ts
-var moment3 = import_obsidian9.moment;
+var moment = import_obsidian7.moment;
 var OPENCODE_NOTE_SESSIONS_VIEW_TYPE = "opencode-note-sessions";
 function formatEditTimestamp(timestamp) {
-  return moment3(timestamp).format("YYYY-MM-DD HH:mm");
+  return moment(timestamp).format("YYYY-MM-DD HH:mm");
 }
 function formatTimeRange(entry) {
   const latest = formatEditTimestamp(entry.latestEditAt);
@@ -26815,7 +26583,7 @@ function renderDiffPreview(container, preview, truncated) {
     block.createDiv({ cls: "opencode-note-session-diff-truncated", text: "Preview truncated" });
   }
 }
-var OpencodeNoteSessionsView = class extends import_obsidian9.ItemView {
+var OpencodeNoteSessionsView = class extends import_obsidian7.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -26863,7 +26631,7 @@ var OpencodeNoteSessionsView = class extends import_obsidian9.ItemView {
         title: "Refresh note sessions"
       }
     });
-    (0, import_obsidian9.setIcon)(refreshBtn, "refresh-cw");
+    (0, import_obsidian7.setIcon)(refreshBtn, "refresh-cw");
     this.registerDomEvent(refreshBtn, "click", () => {
       void this.refresh(true);
     });
@@ -26875,7 +26643,7 @@ var OpencodeNoteSessionsView = class extends import_obsidian9.ItemView {
       void this.syncActiveFile(this.app.workspace.getActiveFile());
     }));
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
-      if (this.activeNotePath === oldPath && file instanceof import_obsidian9.TFile) {
+      if (this.activeNotePath === oldPath && file instanceof import_obsidian7.TFile) {
         this.activeNotePath = file.path;
         this.updateHeaderNotePath(file.path);
         void this.loadNoteSessions(file.path, false);
@@ -26887,18 +26655,23 @@ var OpencodeNoteSessionsView = class extends import_obsidian9.ItemView {
     await this.loadNoteSessions(this.activeNotePath, false);
   }
   async onClose() {
+    var _a;
     this.closed = true;
     this.loadGeneration += 1;
     this.resetRenderScope();
     this.noteLabelEl = null;
     this.bodyEl = null;
+    if (!this.plugin.createNoteAttributionIndex) {
+      (_a = this.attributionIndex) == null ? void 0 : _a.dispose();
+      this.attributionIndex = null;
+    }
   }
   resetRenderScope() {
     if (this.renderScope) {
       this.removeChild(this.renderScope);
       this.renderScope = null;
     }
-    const scope = new import_obsidian9.Component();
+    const scope = new import_obsidian7.Component();
     this.renderScope = scope;
     this.addChild(scope);
     return scope;
@@ -26913,7 +26686,7 @@ var OpencodeNoteSessionsView = class extends import_obsidian9.ItemView {
   notifyNoteActivity(filePath) {
     if (this.closed || !this.activeNotePath) return;
     if (filePath && filePath !== this.activeNotePath) return;
-    void this.loadNoteSessions(this.activeNotePath, true);
+    void this.loadNoteSessions(this.activeNotePath, false);
   }
   async syncActiveFile(file) {
     var _a;
@@ -26934,6 +26707,7 @@ var OpencodeNoteSessionsView = class extends import_obsidian9.ItemView {
     this.noteLabelEl.setAttribute("title", notePath);
   }
   getAttributionIndex() {
+    var _a;
     if (this.plugin.createNoteAttributionIndex) {
       if (!this.attributionIndex) {
         this.attributionIndex = this.plugin.createNoteAttributionIndex();
@@ -26948,14 +26722,22 @@ var OpencodeNoteSessionsView = class extends import_obsidian9.ItemView {
       env: this.plugin.settings.environmentVariables
     });
     if (!this.attributionIndex || this.indexKey !== nextKey) {
+      (_a = this.attributionIndex) == null ? void 0 : _a.dispose();
       this.indexKey = nextKey;
+      const opencodePath = this.plugin.settings.opencodePath || "opencode";
       const client = new OpencodeClient(
-        this.plugin.settings.opencodePath || "opencode",
+        opencodePath,
         cwd,
         this.plugin.settings.environmentVariables
       );
+      const source = new ServiceFirstNoteAttributionSource({
+        opencodePath,
+        cwd,
+        environmentVariables: this.plugin.settings.environmentVariables,
+        fallback: client
+      });
       this.attributionIndex = new NoteSessionAttributionIndex({
-        source: client,
+        source,
         vaultRoot: this.plugin.vaultRoot
       });
     }
@@ -26975,10 +26757,36 @@ var OpencodeNoteSessionsView = class extends import_obsidian9.ItemView {
       cls: "opencode-loading",
       text: "Scanning OpenCode sessions..."
     });
-    const result = await this.getAttributionIndex().getSessionsForNote(notePath, { forceRefresh });
+    const result = await this.getAttributionIndex().getSessionsForNote(notePath, {
+      forceRefresh,
+      onProgress: (progress) => {
+        if (this.closed || generation !== this.loadGeneration) return;
+        this.renderProgress(progress);
+      }
+    });
     if (this.closed || generation !== this.loadGeneration) return;
     this.lastResult = result;
     this.renderResult(result);
+  }
+  renderProgress(progress) {
+    if (!this.bodyEl) return;
+    const scope = this.resetRenderScope();
+    this.bodyEl.empty();
+    if (progress.entries.length > 0) {
+      const listEl = this.bodyEl.createDiv({ cls: "opencode-note-sessions-list" });
+      for (const entry of progress.entries) {
+        this.renderSessionCard(listEl, progress.notePath, entry, scope);
+      }
+      this.bodyEl.createDiv({
+        cls: "opencode-note-sessions-scanning",
+        text: `Checking older sessions (${progress.scannedSessions}/${progress.totalSessions})...`
+      });
+      return;
+    }
+    this.bodyEl.createDiv({
+      cls: "opencode-loading",
+      text: `Scanning OpenCode sessions (${progress.scannedSessions}/${progress.totalSessions})...`
+    });
   }
   renderResult(result) {
     if (!this.bodyEl) return;
@@ -27180,8 +26988,8 @@ var OpencodeNoteSessionsView = class extends import_obsidian9.ItemView {
 };
 
 // src/opencodeEditorSuggest.ts
-var import_obsidian10 = require("obsidian");
-var OpencodeEditorSuggest = class extends import_obsidian10.EditorSuggest {
+var import_obsidian8 = require("obsidian");
+var OpencodeEditorSuggest = class extends import_obsidian8.EditorSuggest {
   constructor(plugin) {
     super(plugin.app);
     this.plugin = plugin;
@@ -27255,7 +27063,7 @@ var SessionState = class {
 };
 
 // src/modules/viewCoordinator.ts
-var import_obsidian11 = require("obsidian");
+var import_obsidian9 = require("obsidian");
 var ViewCoordinator = class {
   constructor(workspace, config) {
     this.workspace = workspace;
@@ -27317,18 +27125,6 @@ var ViewCoordinator = class {
     });
     this.noteSurfaceFocused("web");
     await this.revealWeb(leaf);
-    return leaf;
-  }
-  async activateConversationView() {
-    let leaf = this.workspace.getLeavesOfType(this.config.conversationViewType)[0];
-    if (!leaf) {
-      const rightLeaf = this.workspace.getRightLeaf(false);
-      if (rightLeaf) {
-        leaf = rightLeaf;
-        await leaf.setViewState({ type: this.config.conversationViewType, active: true });
-      }
-    }
-    if (leaf) await this.workspace.revealLeaf(leaf);
     return leaf;
   }
   async activateNoteSessionsView() {
@@ -27424,14 +27220,14 @@ var ViewCoordinator = class {
   }
   async revealTerminal(leaf) {
     var _a, _b, _c;
-    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian11.View)) == null ? void 0 : _a.leaf;
+    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _a.leaf;
     const document2 = this.workspace.containerEl.ownerDocument;
     const activeElement = document2.activeElement;
     await this.workspace.revealLeaf(leaf);
     if (!this.workspace.getLeavesOfType(this.config.terminalViewType).includes(leaf)) return;
     const container = leaf.view.containerEl;
     if (!container.isConnected || container.clientWidth === 0 || container.clientHeight === 0) return;
-    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian11.View)) == null ? void 0 : _b.leaf;
+    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _b.leaf;
     if (currentLeaf !== activeLeaf && currentLeaf !== leaf) return;
     if (document2.activeElement !== activeElement && !container.contains(document2.activeElement)) return;
     this.workspace.setActiveLeaf(leaf, { focus: true });
@@ -27442,14 +27238,14 @@ var ViewCoordinator = class {
     var _a, _b, _c;
     const webViewType = this.config.webViewType;
     if (!webViewType) return;
-    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian11.View)) == null ? void 0 : _a.leaf;
+    const activeLeaf = (_a = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _a.leaf;
     const document2 = this.workspace.containerEl.ownerDocument;
     const activeElement = document2.activeElement;
     await this.workspace.revealLeaf(leaf);
     if (!this.workspace.getLeavesOfType(webViewType).includes(leaf)) return;
     const container = leaf.view.containerEl;
     if (!container.isConnected || container.clientWidth === 0 || container.clientHeight === 0) return;
-    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian11.View)) == null ? void 0 : _b.leaf;
+    const currentLeaf = (_b = this.workspace.getActiveViewOfType(import_obsidian9.View)) == null ? void 0 : _b.leaf;
     if (currentLeaf !== activeLeaf && currentLeaf !== leaf) return;
     if (document2.activeElement !== activeElement && !container.contains(document2.activeElement)) return;
     this.workspace.setActiveLeaf(leaf, { focus: true });
@@ -27533,7 +27329,7 @@ var SynchronizedOutput = class {
 
 // src/modules/ptySession.ts
 var import_child_process2 = require("child_process");
-var import_obsidian12 = require("obsidian");
+var import_obsidian10 = require("obsidian");
 var fs9 = __toESM(require("fs"));
 var os8 = __toESM(require("os"));
 var path13 = __toESM(require("path"));
@@ -27948,7 +27744,7 @@ Unable to start the OpenCode Windows PTY: ${message}\r
     (_h = ptyProcess.stdout) == null ? void 0 : _h.on("data", (chunk) => {
       const str = chunk.toString();
       if (str.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
-        new import_obsidian12.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
+        new import_obsidian10.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
       }
       const output = this.backend === 1 /* WindowsConPty */ ? stripWindowsConPtyProbeArtifact(str) : chunk;
       if (output.length > 0) synchronizedOutput.push(typeof output === "string" ? Buffer.from(output) : output);
@@ -27972,7 +27768,7 @@ Unable to start the OpenCode Windows PTY: ${message}\r
         terminal.write(chunk);
       }
       if (str.includes("org.freedesktop.DBus.Error.ServiceUnknown")) {
-        new import_obsidian12.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
+        new import_obsidian10.Notice(`Additional sandbox permissions are required. Run '${FLATPAK_OVERRIDE_COMMAND}' on your host system to allow command execution.`, 15e3);
       }
     });
     ptyProcess.on("exit", (code, signal) => {
@@ -28362,7 +28158,7 @@ function installCanvasFontTrim(target = defaultCanvasFontTarget()) {
 }
 
 // src/main.ts
-var OpencodePlugin = class extends import_obsidian13.Plugin {
+var OpencodePlugin = class extends import_obsidian11.Plugin {
   constructor() {
     super(...arguments);
     this.vaultRoot = "";
@@ -28377,6 +28173,8 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
     this.statusRefreshPending = false;
     this.unloading = false;
     this.restoreCanvasFontTrim = null;
+    this.noteAttributionIndex = null;
+    this.noteAttributionKey = "";
     this.lastOpenedEditContext = null;
   }
   get pendingPrompt() {
@@ -28401,7 +28199,6 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
     this.sessionState = new SessionState();
     this.viewCoordinator = new ViewCoordinator(this.app.workspace, {
       terminalViewType: OPENCODE_TERMINAL_VIEW_TYPE,
-      conversationViewType: OPENCODE_CONVERSATION_VIEW_TYPE,
       webViewType: OPENCODE_WEB_VIEW_TYPE,
       noteSessionsViewType: OPENCODE_NOTE_SESSIONS_VIEW_TYPE
     });
@@ -28437,11 +28234,11 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
         }
       },
       notice: (message) => {
-        new import_obsidian13.Notice(message);
+        new import_obsidian11.Notice(message);
       }
     });
     const freshInstall = await this.loadSettings();
-    if (this.app.vault.adapter instanceof import_obsidian13.FileSystemAdapter) {
+    if (this.app.vault.adapter instanceof import_obsidian11.FileSystemAdapter) {
       this.vaultRoot = this.app.vault.adapter.getBasePath();
     } else {
       this.vaultRoot = "/";
@@ -28463,10 +28260,6 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
       (leaf) => new OpencodeWebView(leaf, this)
     );
     this.registerView(
-      OPENCODE_CONVERSATION_VIEW_TYPE,
-      (leaf) => new OpencodeConversationView(leaf, this)
-    );
-    this.registerView(
       OPENCODE_NOTE_SESSIONS_VIEW_TYPE,
       (leaf) => new OpencodeNoteSessionsView(leaf, this)
     );
@@ -28479,12 +28272,9 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
         this.viewCoordinator.noteSurfaceFocused("web");
       }
     }));
-    (0, import_obsidian13.addIcon)(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
+    (0, import_obsidian11.addIcon)(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
     this.addRibbonIcon(OPENCODE_ICON_ID, "Opencode terminal", (_evt) => {
       void this.activatePreferredView();
-    });
-    this.addRibbonIcon("message-circle", "Opencode conversations", (_evt) => {
-      void this.activateConversationView();
     });
     this.addCommand({
       id: "open-terminal",
@@ -28517,13 +28307,6 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
       name: "Toggle in sidebar",
       callback: () => {
         void this.toggleTerminalSidebar();
-      }
-    });
-    this.addCommand({
-      id: "open-conversations",
-      name: "Open conversations",
-      callback: () => {
-        void this.activateConversationView();
       }
     });
     this.addCommand({
@@ -28597,7 +28380,7 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
       },
       revealTerminal: () => this.activateTerminalView(),
       notice: (message) => {
-        new import_obsidian13.Notice(message);
+        new import_obsidian11.Notice(message);
       },
       isWebTargetPreferred: () => this.isWebTargetPreferredForSharedCommand(),
       revealWeb: () => this.activateWebView(),
@@ -28619,7 +28402,7 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
       const modal = new ReleaseNotesModal(this.app, message, () => {
         if (this.unloading) return;
         this.settings.previousRelease = version2;
-        void this.saveSettings().catch(() => new import_obsidian13.Notice("Could not save the release notes preference."));
+        void this.saveSettings().catch(() => new import_obsidian11.Notice("Could not save the release notes preference."));
       });
       this.register(() => modal.close());
       modal.open();
@@ -28650,10 +28433,13 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
     await this.ptySessions.close(session);
   }
   onunload() {
-    var _a;
+    var _a, _b;
     this.unloading = true;
     (_a = this.restoreCanvasFontTrim) == null ? void 0 : _a.call(this);
     this.restoreCanvasFontTrim = null;
+    (_b = this.noteAttributionIndex) == null ? void 0 : _b.dispose();
+    this.noteAttributionIndex = null;
+    this.noteAttributionKey = "";
     for (const leaf of this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE)) {
       if (leaf.view instanceof OpencodeTerminalView) void leaf.view.stopSessionTracking();
     }
@@ -28662,7 +28448,7 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
     });
   }
   setupStatusBar() {
-    if (!import_obsidian13.Platform.isDesktopApp) return;
+    if (!import_obsidian11.Platform.isDesktopApp) return;
     const item = this.addStatusBarItem();
     item.addClass("opencode-status-bar-item");
     this.statusButton = item.createEl("button", {
@@ -28670,7 +28456,7 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
       attr: { type: "button" }
     });
     const icon = this.statusButton.createSpan({ cls: "opencode-status-icon", attr: { "aria-hidden": "true" } });
-    (0, import_obsidian13.setIcon)(icon, "terminal");
+    (0, import_obsidian11.setIcon)(icon, "terminal");
     this.statusBadge = this.statusButton.createSpan({
       cls: "opencode-status-badge",
       attr: { "aria-hidden": "true" }
@@ -28690,7 +28476,7 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
       cls: "opencode-status-icon",
       attr: { "aria-hidden": "true" }
     });
-    (0, import_obsidian13.setIcon)(historyIcon, "history");
+    (0, import_obsidian11.setIcon)(historyIcon, "history");
     this.registerDomEvent(this.noteHistoryButton, "click", () => {
       void this.activateNoteSessionsView();
     });
@@ -28793,8 +28579,32 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
       }
     }
   }
-  async activateConversationView() {
-    await this.viewCoordinator.activateConversationView();
+  createNoteAttributionIndex() {
+    var _a;
+    const cwd = this.settings.defaultWorkingDirectory || this.vaultRoot;
+    const opencodePath = this.settings.opencodePath || "opencode";
+    const nextKey = JSON.stringify({
+      path: opencodePath,
+      cwd,
+      vaultRoot: this.vaultRoot,
+      env: this.settings.environmentVariables
+    });
+    if (!this.noteAttributionIndex || this.noteAttributionKey !== nextKey) {
+      (_a = this.noteAttributionIndex) == null ? void 0 : _a.dispose();
+      this.noteAttributionKey = nextKey;
+      const client = new OpencodeClient(opencodePath, cwd, this.settings.environmentVariables);
+      const source = new ServiceFirstNoteAttributionSource({
+        opencodePath,
+        cwd,
+        environmentVariables: this.settings.environmentVariables,
+        fallback: client
+      });
+      this.noteAttributionIndex = new NoteSessionAttributionIndex({
+        source,
+        vaultRoot: this.vaultRoot
+      });
+    }
+    return this.noteAttributionIndex;
   }
   async activateNoteSessionsView() {
     await this.viewCoordinator.activateNoteSessionsView();
@@ -28822,7 +28632,7 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
       await this.openTerminalWithSession(context.sessionId, context.directory);
     }
     const targetRef = context.messageId ? `${context.toolName} \xB7 ${context.messageId}` : context.toolName;
-    new import_obsidian13.Notice(`Opened session (${targetRef}).`);
+    new import_obsidian11.Notice(`Opened session (${targetRef}).`);
   }
   async toggleTerminalSidebar() {
     await this.viewCoordinator.toggleTerminalSidebar(
@@ -28895,7 +28705,7 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
       session,
       (url) => navigator.clipboard.writeText(url),
       (message) => {
-        new import_obsidian13.Notice(message);
+        new import_obsidian11.Notice(message);
       }
     );
   }
@@ -28920,7 +28730,7 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
       }
     }
     if (!session) {
-      new import_obsidian13.Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI, or select it in conversations and use copy session link.");
+      new import_obsidian11.Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI first.");
       return;
     }
     await this.copySessionLink(session);
@@ -28945,7 +28755,7 @@ var OpencodePlugin = class extends import_obsidian13.Plugin {
       }
       await this.openTerminalWithSession(session.id, session.directory);
     } catch (error) {
-      new import_obsidian13.Notice(`Unable to open session link: ${error instanceof Error ? error.message : "session unavailable"}`);
+      new import_obsidian11.Notice(`Unable to open session link: ${error instanceof Error ? error.message : "session unavailable"}`);
     }
   }
   findSwitchTargetLeaf() {

@@ -5,13 +5,16 @@ import { OpencodePluginSettings, DEFAULT_SETTINGS } from "./settings";
 import { releaseMessage, ReleaseNotesModal } from "./releaseNotes";
 import { OpencodeSettingTab } from "./settingsTab";
 import { OpencodeTerminalView, OPENCODE_TERMINAL_VIEW_TYPE } from "./views/opencodeTerminalView";
-import { OpencodeConversationView, OPENCODE_CONVERSATION_VIEW_TYPE } from "./views/conversationView";
 import { OpencodeWebView, OPENCODE_WEB_VIEW_TYPE } from "./views/opencodeWebView";
 import {
 	OpencodeNoteSessionsView,
 	OPENCODE_NOTE_SESSIONS_VIEW_TYPE,
 	SessionEditNavigationContext,
 } from "./views/noteSessionsView";
+import {
+	NoteSessionAttributionIndex,
+	ServiceFirstNoteAttributionSource,
+} from "./modules/noteSessionAttribution";
 import { OpencodeEditorSuggest } from "./opencodeEditorSuggest";
 import { SessionState } from "./modules/sessionState";
 import { ViewCoordinator } from "./modules/viewCoordinator";
@@ -47,6 +50,8 @@ export default class OpencodePlugin extends Plugin {
 	private statusRefreshPending = false;
 	private unloading = false;
 	private restoreCanvasFontTrim: (() => void) | null = null;
+	private noteAttributionIndex: NoteSessionAttributionIndex | null = null;
+	private noteAttributionKey = "";
 	lastOpenedEditContext: SessionEditNavigationContext | null = null;
 
 	get pendingPrompt(): string | null {
@@ -77,7 +82,6 @@ export default class OpencodePlugin extends Plugin {
 		this.sessionState = new SessionState();
 		this.viewCoordinator = new ViewCoordinator(this.app.workspace, {
 			terminalViewType: OPENCODE_TERMINAL_VIEW_TYPE,
-			conversationViewType: OPENCODE_CONVERSATION_VIEW_TYPE,
 			webViewType: OPENCODE_WEB_VIEW_TYPE,
 			noteSessionsViewType: OPENCODE_NOTE_SESSIONS_VIEW_TYPE,
 		});
@@ -145,11 +149,6 @@ export default class OpencodePlugin extends Plugin {
 		);
 
 		this.registerView(
-			OPENCODE_CONVERSATION_VIEW_TYPE,
-			(leaf) => new OpencodeConversationView(leaf, this)
-		);
-
-		this.registerView(
 			OPENCODE_NOTE_SESSIONS_VIEW_TYPE,
 			(leaf) => new OpencodeNoteSessionsView(leaf, this)
 		);
@@ -167,10 +166,6 @@ export default class OpencodePlugin extends Plugin {
 		addIcon(OPENCODE_ICON_ID, OPENCODE_ICON_SVG);
 		this.addRibbonIcon(OPENCODE_ICON_ID, "Opencode terminal", (_evt: MouseEvent) => {
 			void this.activatePreferredView();
-		});
-
-		this.addRibbonIcon("message-circle", "Opencode conversations", (_evt: MouseEvent) => {
-			void this.activateConversationView();
 		});
 
 		this.addCommand({
@@ -202,12 +197,6 @@ export default class OpencodePlugin extends Plugin {
 			id: "toggle-terminal-sidebar",
 			name: "Toggle in sidebar",
 			callback: () => { void this.toggleTerminalSidebar(); },
-		});
-
-		this.addCommand({
-			id: "open-conversations",
-			name: "Open conversations",
-			callback: () => { void this.activateConversationView(); },
 		});
 
 		this.addCommand({
@@ -343,6 +332,9 @@ export default class OpencodePlugin extends Plugin {
 		this.unloading = true;
 		this.restoreCanvasFontTrim?.();
 		this.restoreCanvasFontTrim = null;
+		this.noteAttributionIndex?.dispose();
+		this.noteAttributionIndex = null;
+		this.noteAttributionKey = "";
 		for (const leaf of this.app.workspace.getLeavesOfType(OPENCODE_TERMINAL_VIEW_TYPE)) {
 			if (leaf.view instanceof OpencodeTerminalView) void leaf.view.stopSessionTracking();
 		}
@@ -492,8 +484,31 @@ export default class OpencodePlugin extends Plugin {
 		}
 	}
 
-	async activateConversationView() {
-		await this.viewCoordinator.activateConversationView();
+	createNoteAttributionIndex(): NoteSessionAttributionIndex {
+		const cwd = this.settings.defaultWorkingDirectory || this.vaultRoot;
+		const opencodePath = this.settings.opencodePath || "opencode";
+		const nextKey = JSON.stringify({
+			path: opencodePath,
+			cwd,
+			vaultRoot: this.vaultRoot,
+			env: this.settings.environmentVariables,
+		});
+		if (!this.noteAttributionIndex || this.noteAttributionKey !== nextKey) {
+			this.noteAttributionIndex?.dispose();
+			this.noteAttributionKey = nextKey;
+			const client = new OpencodeClient(opencodePath, cwd, this.settings.environmentVariables);
+			const source = new ServiceFirstNoteAttributionSource({
+				opencodePath,
+				cwd,
+				environmentVariables: this.settings.environmentVariables,
+				fallback: client,
+			});
+			this.noteAttributionIndex = new NoteSessionAttributionIndex({
+				source,
+				vaultRoot: this.vaultRoot,
+			});
+		}
+		return this.noteAttributionIndex;
 	}
 
 	async activateNoteSessionsView() {
@@ -630,7 +645,7 @@ export default class OpencodePlugin extends Plugin {
 			}
 		}
 		if (!session) {
-			new Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI, or select it in conversations and use copy session link.");
+			new Notice("No opened session could be identified. Open a session in an opencode v2 terminal or web UI first.");
 			return;
 		}
 		await this.copySessionLink(session);

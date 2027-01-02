@@ -90,9 +90,11 @@ describe("OpenCode plugin in a fresh vault", function () {
 
 		expect(commandIds).toEqual(expect.arrayContaining([
 			"opencode:open-terminal",
-			"opencode:open-conversations",
+			"opencode:open-web-ui",
+			"opencode:open-note-sessions",
 			"opencode:new-session",
 		]));
+		expect(commandIds).not.toContain("opencode:open-conversations");
 	});
 
 	it("[smoke] applies the canvas font guard before the terminal renderers run", async function () {
@@ -177,156 +179,9 @@ describe("OpenCode plugin in a fresh vault", function () {
 		await browser.executeObsidianCommand("opencode:close-terminal");
 	});
 
-	it("[smoke] opens the conversations view", async function () {
-		await browser.executeObsidianCommand("opencode:open-conversations");
-
-		const view = browser.$(".opencode-conversation-container");
-		await expect(view).toExist();
-		await expect(view.$("h3")).toHaveText("Opencode sessions");
-		await expect(view.$('button[aria-label="New session"]')).toExist();
-		await expect(view.$('button[aria-label="Refresh sessions"]')).toExist();
-		await expect(view.$(".opencode-session-title")).toHaveText("Fixture session");
-		await expect(view.$(".opencode-session-dir")).not.toExist();
-		const splitter = view.$('.opencode-session-splitter[role="separator"]');
-		await expect(splitter).toExist();
-		const initialListWidth = await view.$(".opencode-session-list").getSize("width");
-		const minimumListWidth = Number(await splitter.getAttribute("aria-valuemin"));
-		const maximumListWidth = Number(await splitter.getAttribute("aria-valuemax"));
-		expect(maximumListWidth).toBeGreaterThanOrEqual(minimumListWidth);
-		const resizeDirection = maximumListWidth > initialListWidth
-			? 1
-			: initialListWidth > minimumListWidth ? -1 : 0;
-		if (resizeDirection !== 0) {
-			await browser.execute(() => {
-				const element = document.querySelector(".opencode-session-splitter");
-				const current = Number(element?.getAttribute("aria-valuenow"));
-				const maximum = Number(element?.getAttribute("aria-valuemax"));
-				element?.dispatchEvent(
-					new KeyboardEvent("keydown", {
-						key: current < maximum ? "ArrowRight" : "ArrowLeft",
-						bubbles: true,
-					})
-				);
-			});
-			await browser.waitUntil(async () => (
-				resizeDirection * (
-					await view.$(".opencode-session-list").getSize("width") - initialListWidth
-				) > 0
-			), { timeoutMsg: "Session list splitter did not resize the list" });
-		} else {
-			expect([minimumListWidth, maximumListWidth]).toEqual([initialListWidth, initialListWidth]);
-		}
-		await browser.saveScreenshot(path.join(artifactsDir, "conversations.png"));
-	});
-
-	it("[issue #36] lists OpenCode v2 sessions through its API", async function () {
-		await browser.executeObsidianCommand("opencode:open-conversations");
-		const previousEnvironmentVariables = await browser.execute(() => {
-			const plugin = (window as any).app.plugins.plugins.opencode;
-			return { ...plugin.settings.environmentVariables };
-		});
-
-		try {
-			await browser.execute(async () => {
-				const app = (window as any).app;
-				const plugin = app.plugins.plugins.opencode;
-				plugin.settings.environmentVariables = {
-					...plugin.settings.environmentVariables,
-					OBSIDIAN_OPENCODE_V2: "1",
-				};
-				await plugin.saveSettings();
-				await app.workspace.getLeavesOfType("opencode-conversations")[0].view.loadSessions();
-			});
-
-			await expect(browser.$(".opencode-session-title")).toHaveText("Fixture v2 session");
-			await browser.$(".opencode-session-item").click();
-			await expect(browser.$(".opencode-session-info")).toHaveText(expect.stringContaining("fixture-model"));
-		} finally {
-			await browser.execute(async (serializedEnvironmentVariables: string) => {
-				const app = (window as any).app;
-				const plugin = app.plugins.plugins.opencode;
-				plugin.settings.environmentVariables = JSON.parse(serializedEnvironmentVariables);
-				await plugin.saveSettings();
-				await app.workspace.getLeavesOfType("opencode-conversations")[0].view.loadSessions();
-			}, JSON.stringify(previousEnvironmentVariables));
-		}
-	});
-
-	it("[smoke] previews and exports a session", async function () {
-		const view = browser.$(".opencode-conversation-container");
-		await view.$(".opencode-session-item").click();
-		await expect(view.$(".opencode-session-detail h4")).toHaveText("Fixture session");
-		await expect(view.$(".opencode-session-info")).toHaveText(expect.stringContaining("fixture-model"));
-		await expect(view.$(".opencode-message-text")).toHaveText("Fixture conversation message");
-		await expect(view.$(".opencode-message-assistant .opencode-message-role")).toHaveText("AGENT");
-		await expect(view.$(".opencode-message-assistant .opencode-message-text")).toHaveText("Fixture agent response");
-
-		await expect(view.$("button=Export to note")).toExist();
-		await browser.execute(() => {
-			const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".opencode-session-detail button"));
-			buttons.find((button) => button.textContent === "Export to note")?.click();
-		});
-		await browser.waitUntil(() => browser.execute(() => Boolean(
-			(window as any).app.vault.getAbstractFileByPath("OpenCode/Fixture session.md")
-		)), { timeoutMsg: "Exported session note was not created" });
-		const exported = await browser.execute(async () => {
-			const app = (window as any).app;
-			return app.vault.read(app.vault.getAbstractFileByPath("OpenCode/Fixture session.md"));
-		});
-		expect(exported).toContain("opencode-session: fixture-session");
-		expect(exported).toContain("Fixture conversation message");
-	});
-
-	it("[smoke] restores the selected session in a terminal", async function () {
-		await expect(browser.$(".opencode-session-detail").$("button=Restore in terminal")).toExist();
-		await browser.execute(() => {
-			const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".opencode-session-detail button"));
-			buttons.find((button) => button.textContent === "Restore in terminal")?.click();
-		});
-
-		const terminal = browser.$(".opencode-terminal-container .xterm");
-		await expect(terminal).toExist();
-		await waitForTerminalText('ARGS:["-s","fixture-session"]');
-	});
-
-	it("[issue #32] starts a new session when session history is empty", async function () {
-		await browser.executeObsidianCommand("opencode:open-conversations");
-		const previousEnvironmentVariables = await browser.execute(() => {
-			const plugin = (window as any).app.plugins.plugins.opencode;
-			return { ...plugin.settings.environmentVariables };
-		});
-
-		try {
-			await browser.execute(async () => {
-				const app = (window as any).app;
-				const plugin = app.plugins.plugins.opencode;
-				plugin.settings.environmentVariables = {
-					...plugin.settings.environmentVariables,
-					OBSIDIAN_OPENCODE_EMPTY_SESSIONS: "1",
-				};
-				await plugin.saveSettings();
-				await app.workspace.getLeavesOfType("opencode-conversations")[0].view.loadSessions();
-			});
-
-			const conversations = browser.$(".opencode-conversation-container");
-			await expect(conversations.$(".opencode-empty")).toHaveText("No sessions found.");
-			await expect(conversations.$(".opencode-session-item")).not.toExist();
-			await conversations.$('button[aria-label="New session"]').click();
-			await expect(browser.$(".opencode-terminal-container .xterm")).toExist();
-			await waitForTerminalText("ARGS:[]");
-			expect(await terminalBuffer()).not.toContain("STALE_RESTART_CONTENT");
-		} finally {
-			await browser.execute(async (serializedEnvironmentVariables: string) => {
-				const app = (window as any).app;
-				const plugin = app.plugins.plugins.opencode;
-				plugin.settings.environmentVariables = JSON.parse(serializedEnvironmentVariables);
-				await plugin.saveSettings();
-				await app.workspace.getLeavesOfType("opencode-conversations")[0].view.loadSessions();
-			}, JSON.stringify(previousEnvironmentVariables));
-		}
-	});
-
 	it("[issue #27] accepts input after New Session replaces an existing PTY", async function () {
+		await browser.executeObsidianCommand("opencode:open-terminal");
+		await waitForTerminalText("OpenCode isolated test stub");
 		const previousPtyPid = await terminalPtyPid();
 		await browser.executeObsidianCommand("opencode:new-session");
 		await browser.waitUntil(async () => {
@@ -436,10 +291,6 @@ describe("OpenCode plugin in a fresh vault", function () {
 		}, variableName, variableValue);
 
 		try {
-			await browser.executeObsidianCommand("opencode:open-conversations");
-			const conversations = browser.$(".opencode-conversation-container");
-			await conversations.$(".opencode-session-item").click();
-			await expect(conversations.$(".opencode-session-info")).toHaveText(expect.stringContaining(variableValue));
 			await browser.execute(async () => {
 				await (window as any).app.plugins.plugins.opencode.newSession();
 			});
@@ -1446,6 +1297,8 @@ describe("OpenCode plugin in a fresh vault", function () {
 	});
 
 	it("[smoke] keeps a usable, singleton terminal view", async function () {
+		await browser.executeObsidianCommand("opencode:open-terminal");
+		await expect(browser.$(".opencode-terminal-container .xterm")).toExist();
 		const geometry = await browser.execute(() => {
 			const app = (window as any).app;
 			const element = document.querySelector(".opencode-terminal-container .xterm") as HTMLElement;
@@ -1595,6 +1448,8 @@ describe("OpenCode plugin in a fresh vault", function () {
 	});
 
 	it("[smoke] implements the editor protocol and file-drop delivery", async function () {
+		await browser.executeObsidianCommand("opencode:open-terminal");
+		await expect(browser.$(".opencode-terminal-container .xterm")).toExist();
 		const serverState = await browser.execute(() => {
 			const view = (window as any).app.workspace.getLeavesOfType("opencode-terminal")[0].view;
 			return {

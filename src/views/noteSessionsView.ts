@@ -1,9 +1,11 @@
 import { Component, ItemView, moment as obsidianMoment, setIcon, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 import {
+	NoteAttributionProgress,
 	NoteAttributionResult,
 	NoteSessionAttributionIndex,
 	NoteSessionEdit,
 	NoteSessionEntry,
+	ServiceFirstNoteAttributionSource,
 } from "../modules/noteSessionAttribution";
 import { OpencodeClient } from "../utils/opencode";
 import type { EnvironmentVariables } from "../utils/environment";
@@ -169,6 +171,10 @@ export class OpencodeNoteSessionsView extends ItemView {
 		this.resetRenderScope();
 		this.noteLabelEl = null;
 		this.bodyEl = null;
+		if (!this.plugin.createNoteAttributionIndex) {
+			this.attributionIndex?.dispose();
+			this.attributionIndex = null;
+		}
 	}
 
 	private resetRenderScope(): Component {
@@ -192,7 +198,8 @@ export class OpencodeNoteSessionsView extends ItemView {
 	notifyNoteActivity(filePath?: string | null): void {
 		if (this.closed || !this.activeNotePath) return;
 		if (filePath && filePath !== this.activeNotePath) return;
-		void this.loadNoteSessions(this.activeNotePath, true);
+		// Keep cached unchanged sessions; session fingerprints re-scan only updated sessions.
+		void this.loadNoteSessions(this.activeNotePath, false);
 	}
 
 	private async syncActiveFile(file: TFile | null): Promise<void> {
@@ -229,14 +236,22 @@ export class OpencodeNoteSessionsView extends ItemView {
 			env: this.plugin.settings.environmentVariables,
 		});
 		if (!this.attributionIndex || this.indexKey !== nextKey) {
+			this.attributionIndex?.dispose();
 			this.indexKey = nextKey;
+			const opencodePath = this.plugin.settings.opencodePath || "opencode";
 			const client = new OpencodeClient(
-				this.plugin.settings.opencodePath || "opencode",
+				opencodePath,
 				cwd,
 				this.plugin.settings.environmentVariables
 			);
+			const source = new ServiceFirstNoteAttributionSource({
+				opencodePath,
+				cwd,
+				environmentVariables: this.plugin.settings.environmentVariables,
+				fallback: client,
+			});
 			this.attributionIndex = new NoteSessionAttributionIndex({
-				source: client,
+				source,
 				vaultRoot: this.plugin.vaultRoot,
 			});
 		}
@@ -260,11 +275,40 @@ export class OpencodeNoteSessionsView extends ItemView {
 			text: "Scanning OpenCode sessions...",
 		});
 
-		const result = await this.getAttributionIndex().getSessionsForNote(notePath, { forceRefresh });
+		const result = await this.getAttributionIndex().getSessionsForNote(notePath, {
+			forceRefresh,
+			onProgress: (progress) => {
+				if (this.closed || generation !== this.loadGeneration) return;
+				this.renderProgress(progress);
+			},
+		});
 		if (this.closed || generation !== this.loadGeneration) return;
 
 		this.lastResult = result;
 		this.renderResult(result);
+	}
+
+	private renderProgress(progress: NoteAttributionProgress): void {
+		if (!this.bodyEl) return;
+		const scope = this.resetRenderScope();
+		this.bodyEl.empty();
+
+		if (progress.entries.length > 0) {
+			const listEl = this.bodyEl.createDiv({ cls: "opencode-note-sessions-list" });
+			for (const entry of progress.entries) {
+				this.renderSessionCard(listEl, progress.notePath, entry, scope);
+			}
+			this.bodyEl.createDiv({
+				cls: "opencode-note-sessions-scanning",
+				text: `Checking older sessions (${progress.scannedSessions}/${progress.totalSessions})...`,
+			});
+			return;
+		}
+
+		this.bodyEl.createDiv({
+			cls: "opencode-loading",
+			text: `Scanning OpenCode sessions (${progress.scannedSessions}/${progress.totalSessions})...`,
+		});
 	}
 
 	private renderResult(result: NoteAttributionResult): void {

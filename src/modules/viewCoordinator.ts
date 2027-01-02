@@ -5,7 +5,6 @@ export type OpencodeSurface = "terminal" | "web";
 
 export interface ViewCoordinatorConfig {
 	terminalViewType: string;
-	conversationViewType: string;
 	webViewType?: string;
 	noteSessionsViewType?: string;
 }
@@ -88,19 +87,6 @@ export class ViewCoordinator {
 		});
 		this.noteSurfaceFocused("web");
 		await this.revealWeb(leaf);
-		return leaf;
-	}
-
-	async activateConversationView(): Promise<WorkspaceLeaf | null> {
-		let leaf = this.workspace.getLeavesOfType(this.config.conversationViewType)[0];
-		if (!leaf) {
-			const rightLeaf = this.workspace.getRightLeaf(false);
-			if (rightLeaf) {
-				leaf = rightLeaf;
-				await leaf.setViewState({ type: this.config.conversationViewType, active: true });
-			}
-		}
-		if (leaf) await this.workspace.revealLeaf(leaf);
 		return leaf;
 	}
 

@@ -231,7 +231,7 @@ function parseStableSessionList(raw: string): OpencodeSession[] {
 	return payload.map(parseSession);
 }
 
-function parseV2MessagePage(raw: string): { messages: OpencodeV2Message[]; nextCursor?: string } {
+export function parseV2MessagePage(raw: string): { messages: OpencodeV2Message[]; nextCursor?: string } {
 	const payload: unknown = JSON.parse(raw);
 	if (!isRecord(payload) || !Array.isArray(payload.data)) {
 		throw new Error("Expected an OpenCode v2 message response");
@@ -280,7 +280,7 @@ function parseV2MessagePage(raw: string): { messages: OpencodeV2Message[]; nextC
 	return { messages, nextCursor };
 }
 
-function parseV2SessionPage(raw: string): { sessions: OpencodeSession[]; nextCursor?: string } {
+export function parseV2SessionPage(raw: string): { sessions: OpencodeSession[]; nextCursor?: string } {
 	const payload: unknown = JSON.parse(raw);
 	if (!isRecord(payload) || !Array.isArray(payload.data)) {
 		throw new Error("Expected an OpenCode v2 API response with a data array");

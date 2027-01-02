@@ -7,7 +7,7 @@ import { browser, expect } from "@wdio/globals";
 import { resolveOpencodeExecutable } from "../../src/utils/opencodeExecutable";
 
 describe("[issue #69] session links", function () {
-	it("copies from conversations without restoring, handles missing targets, and never falls back to a previous opened session", async function () {
+	it("copies session links, handles missing targets, and never falls back to a previous opened session", async function () {
 		const stub = path.resolve(`test/fixtures/opencode-stub${process.platform === "win32" ? ".cmd" : ""}`);
 		const previous = await browser.execute(() => ({ ...(window as any).app.plugins.plugins.opencode.settings }));
 		try {
@@ -20,10 +20,8 @@ describe("[issue #69] session links", function () {
 				(window as any).__sessionLinkWrites = [];
 				(window as any).__originalClipboardWrite = navigator.clipboard.writeText;
 				navigator.clipboard.writeText = async (text: string) => { (window as any).__sessionLinkWrites.push(text); };
-				await plugin.activateConversationView();
-				await app.workspace.getLeavesOfType("opencode-conversations")[0].view.showSessionDetail({ id: "ses_fixture", directory: plugin.vaultRoot, title: "Fixture" });
+				await plugin.copySessionLink({ id: "ses_fixture", directory: plugin.vaultRoot });
 			}, stub);
-			await browser.$('button[aria-label="Copy session link"]').click();
 			await browser.waitUntil(() => browser.execute(() => (window as any).__sessionLinkWrites.length === 1));
 			expect(await browser.execute(() => (window as any).app.workspace.getLeavesOfType("opencode-terminal").length)).toBe(0);
 			await browser.executeObsidianCommand("opencode:copy-session-link");
@@ -142,19 +140,6 @@ describe("[issue #69] session links", function () {
 			expect(new URL(urls[0]).searchParams.get("session")).toBe(first.id);
 			expect(new URL(urls[1]).searchParams.get("session")).toBe(second.id);
 			expect(new URL(urls[1]).searchParams.get("directory")).toBe(directory);
-			await browser.execute(async (id: string, cwd: string) => {
-				const plugin = (window as any).app.plugins.plugins.opencode;
-				await plugin.activateConversationView();
-				const view = (window as any).app.workspace.getLeavesOfType("opencode-conversations")[0].view;
-				void view.showSessionDetail({ id, directory: cwd, title: "First" });
-			}, first.id, directory);
-			const copyButton = browser.$('button[aria-label="Copy session link"]');
-			await copyButton.scrollIntoView();
-			await copyButton.waitForClickable();
-			await copyButton.click();
-			await browser.waitUntil(() => browser.execute(() => (window as any).__sessionLinkWrites.length === 3));
-			expect((await current())?.id).toBe(second.id);
-			expect(await browser.execute(() => (window as any).__sessionLinkWrites[2])).toBe(urls[0]);
 			await browser.execute(async (url: string) => {
 				const plugin = (window as any).app.plugins.plugins.opencode;
 				await plugin.viewCoordinator.closeTerminal();

@@ -10,7 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Show a welcome message on first use and bundled release notes after updates. Turn off **Show release notes** in OpenCode settings to skip the popup.
-- Add a status-bar **Sessions that changed this note** panel showing OpenCode sessions with recorded edits to the active note, with diff previews, revert status, and click-to-open in Rune web UI or terminal (#76).
+- Add a status-bar **Sessions that changed this note** panel showing OpenCode sessions with recorded edits to the active note, with direct loopback HTTP scanning, progressive results, diff previews, revert status, and click-to-open in Rune web UI or terminal (#76).
+
+### Removed
+
+- Remove the separate **OpenCode conversations** panel, ribbon icon, and command in favor of OpenCode's built-in session search.
 
 ## [2.5.0] - 2026-12-25
 

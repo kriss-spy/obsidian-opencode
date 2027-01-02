@@ -6,8 +6,11 @@ import {
 	buildDiffPreview,
 	canonicalizeFilePath,
 	extractEditsFromSessionMessages,
+	NoteAttributionProgress,
 	NoteAttributionSource,
 	NoteSessionAttributionIndex,
+	ServiceFirstNoteAttributionSource,
+	shouldPreferServiceHttp,
 } from "./noteSessionAttribution";
 import { CliNotFoundError, OpencodeSession, OpencodeV2Message } from "../utils/opencode";
 
@@ -560,5 +563,166 @@ describe("NoteSessionAttributionIndex", () => {
 
 		const result = await index.getSessionsForNote("Notes/plan.md");
 		expect(result.status).toBe("unavailable");
+	});
+
+	it("emits progressive results as matching sessions finish scanning", async () => {
+		const sesRecent = makeSession({ id: "ses_recent", title: "Recent edit", updated: 9_000 });
+		const sesOlder = makeSession({ id: "ses_older", title: "Older unrelated", updated: 1_000 });
+		const source = createFakeSource({
+			sessionPages: [{ sessions: [sesRecent, sesOlder] }],
+			messagesBySession: {
+				ses_recent: [{
+					messages: [{
+						id: "msg_recent",
+						type: "assistant",
+						time: { completed: 8_500 },
+						content: [{
+							type: "tool",
+							id: "call_recent",
+							name: "edit",
+							state: {
+								status: "completed",
+								metadata: {
+									files: [{
+										file: "/vault/Notes/plan.md",
+										status: "modified",
+										additions: 1,
+										deletions: 0,
+									}],
+								},
+							},
+						}],
+					}],
+				}],
+				ses_older: [{ messages: [] }],
+			},
+		});
+
+		const progressEvents: NoteAttributionProgress[] = [];
+		const index = new NoteSessionAttributionIndex({
+			source,
+			vaultRoot: "/vault",
+			concurrency: 1,
+			platform: "linux",
+			realpath: (p) => p,
+		});
+
+		const result = await index.getSessionsForNote("Notes/plan.md", {
+			onProgress: (progress) => progressEvents.push(progress),
+		});
+
+		expect(result.status).toBe("ready");
+		expect(progressEvents.length).toBeGreaterThanOrEqual(2);
+		expect(progressEvents[0]).toMatchObject({
+			notePath: "Notes/plan.md",
+			scannedSessions: 1,
+			totalSessions: 2,
+		});
+		expect(progressEvents[0].entries.map((entry) => entry.session.id)).toEqual(["ses_recent"]);
+	});
+
+	describe("ServiceFirstNoteAttributionSource", () => {
+	it("prefers loopback HTTP only for default OpenCode executable names", () => {
+		expect(shouldPreferServiceHttp("")).toBe(true);
+		expect(shouldPreferServiceHttp("opencode")).toBe(true);
+		expect(shouldPreferServiceHttp("opencode2")).toBe(true);
+		expect(shouldPreferServiceHttp("/home/user/.opencode/bin/opencode")).toBe(true);
+		expect(shouldPreferServiceHttp("C:\\Users\\me\\opencode.exe")).toBe(true);
+		expect(shouldPreferServiceHttp("/repo/test/fixtures/opencode-note-sessions-stub")).toBe(false);
+		expect(shouldPreferServiceHttp("custom-stub.cmd")).toBe(false);
+	});
+
+	it("queries the running OpenCode service directly over HTTP without invoking CLI fallback", async () => {
+		const checkCompatibility = vi.fn(async () => ({ generation: "v2" as const }));
+		const listV2SessionsPage = vi.fn(async () => ({ sessions: [] }));
+		const listV2SessionMessagesPage = vi.fn(async () => ({ messages: [] }));
+		const fallback: NoteAttributionSource = {
+			checkCompatibility,
+			listV2SessionsPage,
+			listV2SessionMessagesPage,
+		};
+		const requests: string[] = [];
+		const source = new ServiceFirstNoteAttributionSource({
+			opencodePath: "opencode",
+			cwd: "/vault",
+			fallback,
+			discoverService: async () => ({
+				status: "ready",
+				statePath: "/state/service.json",
+				runeCapable: true,
+				service: {
+					url: "http://127.0.0.1:41234",
+					password: "secret",
+					version: "2.7.0",
+					pid: 123,
+				},
+			}),
+			request: async (options) => {
+				requests.push(options.url);
+				expect(options.headers?.Authorization).toMatch(/^Basic /);
+				if (options.url.includes("/api/session?")) {
+					return {
+						status: 200,
+						body: JSON.stringify({
+							data: [{
+								id: "ses_http",
+								title: "Fast HTTP session",
+								projectID: "proj_1",
+								location: { directory: "/vault" },
+								time: { created: 1000, updated: 2000 },
+							}],
+						}),
+					};
+				}
+				return {
+					status: 200,
+					body: JSON.stringify({ data: [] }),
+				};
+			},
+		});
+
+		const compat = await source.checkCompatibility();
+		expect(compat.generation).toBe("v2");
+		expect(source.preferredConcurrency).toBe(12);
+		const sessionsPage = await source.listV2SessionsPage({ limit: 50 });
+		expect(sessionsPage.sessions.map((s) => s.id)).toEqual(["ses_http"]);
+		const messagesPage = await source.listV2SessionMessagesPage("ses_http", { limit: 50 });
+		expect(messagesPage.messages).toEqual([]);
+		expect(requests).toHaveLength(2);
+		expect(checkCompatibility).not.toHaveBeenCalled();
+		expect(listV2SessionsPage).not.toHaveBeenCalled();
+		expect(listV2SessionMessagesPage).not.toHaveBeenCalled();
+	});
+
+	it("falls back to CLI when the background service is stopped or opencodePath is a custom stub", async () => {
+		const fallback = createFakeSource({
+			sessionPages: [{ sessions: [makeSession({ id: "ses_cli" })] }],
+		});
+		const discoverSpy = vi.fn().mockResolvedValue({
+			status: "stopped",
+			statePath: "/state/service.json",
+			reason: "stopped",
+		});
+
+		const stoppedSource = new ServiceFirstNoteAttributionSource({
+			opencodePath: "opencode",
+			cwd: "/vault",
+			fallback,
+			discoverService: discoverSpy,
+		});
+		expect(await stoppedSource.checkCompatibility()).toEqual({ generation: "v2" });
+		expect(stoppedSource.preferredConcurrency).toBe(4);
+		expect((await stoppedSource.listV2SessionsPage()).sessions.map((s) => s.id)).toEqual(["ses_cli"]);
+
+		discoverSpy.mockClear();
+		const stubSource = new ServiceFirstNoteAttributionSource({
+			opencodePath: "/repo/test/fixtures/opencode-note-sessions-stub",
+			cwd: "/vault",
+			fallback,
+			discoverService: discoverSpy,
+		});
+		expect(await stubSource.checkCompatibility()).toEqual({ generation: "v2" });
+		expect(discoverSpy).not.toHaveBeenCalled();
+	});
 	});
 });

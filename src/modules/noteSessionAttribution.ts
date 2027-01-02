@@ -1,8 +1,26 @@
 import { realpathSync } from "node:fs";
+import * as http from "node:http";
 import * as path from "node:path";
-import type { OpencodeSession, OpencodeV2Message, OpencodeV2MessagePart } from "../utils/opencode";
+import {
+	MalformedCliOutputError,
+	OpencodeError,
+	OpencodeSession,
+	OpencodeV2Message,
+	OpencodeV2MessagePart,
+	parseV2MessagePage,
+	parseV2SessionPage,
+} from "../utils/opencode";
+import type { EnvironmentVariables } from "../utils/environment";
 import type { OpenCodeCliGeneration } from "../utils/opencodeExecutable";
-import { sessionListErrorMessage } from "../views/conversationErrors";
+import {
+	buildBasicAuthHeader,
+	discoverOpencodeService,
+	loopbackHttpRequest,
+	LoopbackRequestFn,
+	OpencodeServiceDiscoveryResult,
+	OpencodeServiceRecord,
+} from "./opencodeService";
+import { sessionListErrorMessage } from "./sessionErrors";
 
 export type NoteEditChangeKind = "added" | "modified" | "deleted" | "renamed";
 
@@ -57,7 +75,15 @@ export type NoteAttributionResult =
 		scannedSessions: number;
 	};
 
+export interface NoteAttributionProgress {
+	notePath: string;
+	entries: NoteSessionEntry[];
+	scannedSessions: number;
+	totalSessions: number;
+}
+
 export interface NoteAttributionSource {
+	readonly preferredConcurrency?: number;
 	checkCompatibility(): Promise<{ generation: OpenCodeCliGeneration }>;
 	listV2SessionsPage(options?: { cursor?: string; limit?: number }): Promise<{
 		sessions: OpencodeSession[];
@@ -70,6 +96,152 @@ export interface NoteAttributionSource {
 		messages: OpencodeV2Message[];
 		nextCursor?: string;
 	}>;
+	dispose?(): void;
+}
+
+const DEFAULT_OPENCODE_BASENAMES = new Set(["opencode", "opencode2"]);
+const SAFE_SERVICE_SESSION_ID_RE = /^[a-zA-Z0-9._:-]+$/;
+
+export function shouldPreferServiceHttp(opencodePath: string): boolean {
+	const trimmed = opencodePath.trim();
+	if (!trimmed) return true;
+	const base = path.basename(trimmed.replace(/\\/g, "/"))
+		.replace(/\.(?:exe|cmd|bat|ps1)$/i, "")
+		.toLowerCase();
+	return DEFAULT_OPENCODE_BASENAMES.has(base);
+}
+
+export interface ServiceFirstAttributionSourceOptions {
+	opencodePath: string;
+	cwd: string;
+	environmentVariables?: EnvironmentVariables;
+	fallback: NoteAttributionSource;
+	discoverService?: () => Promise<OpencodeServiceDiscoveryResult>;
+	request?: LoopbackRequestFn;
+	httpConcurrency?: number;
+	fallbackConcurrency?: number;
+	timeoutMs?: number;
+}
+
+export class ServiceFirstNoteAttributionSource implements NoteAttributionSource {
+	private activeService: OpencodeServiceRecord | null = null;
+	private readonly opencodePath: string;
+	private readonly cwd: string;
+	private readonly fallback: NoteAttributionSource;
+	private readonly discoverService: () => Promise<OpencodeServiceDiscoveryResult>;
+	private readonly request: LoopbackRequestFn;
+	private readonly agent: http.Agent | undefined;
+	private readonly httpConcurrency: number;
+	private readonly fallbackConcurrency: number;
+	private readonly timeoutMs: number;
+
+	constructor(options: ServiceFirstAttributionSourceOptions) {
+		this.opencodePath = options.opencodePath;
+		this.cwd = options.cwd;
+		this.fallback = options.fallback;
+		this.discoverService = options.discoverService ?? (() => discoverOpencodeService({
+			configuredEnvironment: options.environmentVariables,
+		}));
+		this.request = options.request ?? loopbackHttpRequest;
+		this.agent = options.request ? undefined : new http.Agent({ keepAlive: true, maxSockets: 16 });
+		this.httpConcurrency = options.httpConcurrency ?? 12;
+		this.fallbackConcurrency = options.fallbackConcurrency ?? 4;
+		this.timeoutMs = options.timeoutMs ?? 5_000;
+	}
+
+	get preferredConcurrency(): number {
+		return this.activeService ? this.httpConcurrency : this.fallbackConcurrency;
+	}
+
+	dispose(): void {
+		this.activeService = null;
+		this.agent?.destroy();
+		this.fallback.dispose?.();
+	}
+
+	async checkCompatibility(): Promise<{ generation: OpenCodeCliGeneration }> {
+		if (shouldPreferServiceHttp(this.opencodePath)) {
+			try {
+				const discovery = await this.discoverService();
+				if (discovery.status === "ready") {
+					this.activeService = discovery.service;
+					return { generation: "v2" };
+				}
+			} catch {
+				// Fall back to CLI compatibility probe.
+			}
+		}
+		this.activeService = null;
+		return this.fallback.checkCompatibility();
+	}
+
+	async listV2SessionsPage(options: { cursor?: string; limit?: number } = {}): Promise<{
+		sessions: OpencodeSession[];
+		nextCursor?: string;
+	}> {
+		const service = this.activeService;
+		if (service) {
+			const limit = options.limit ?? 50;
+			const query = `/api/session?directory=${encodeURIComponent(this.cwd)}&roots=true&limit=${limit}${
+				options.cursor ? `&cursor=${encodeURIComponent(options.cursor)}` : "&order=desc"
+			}`;
+			try {
+				const response = await this.request({
+					url: `${service.url}${query}`,
+					method: "GET",
+					headers: { Authorization: buildBasicAuthHeader(service.password) },
+					timeoutMs: this.timeoutMs,
+					agent: this.agent,
+				});
+				if (response.status >= 200 && response.status < 300) {
+					return parseV2SessionPage(response.body);
+				}
+			} catch {
+				// Fall through to CLI fallback if the service restarted or stopped.
+			}
+			this.activeService = null;
+		}
+		try {
+			return await this.fallback.listV2SessionsPage(options);
+		} catch (error) {
+			if (error instanceof OpencodeError) throw error;
+			throw new MalformedCliOutputError(error);
+		}
+	}
+
+	async listV2SessionMessagesPage(
+		sessionId: string,
+		options: { cursor?: string; limit?: number } = {}
+	): Promise<{
+		messages: OpencodeV2Message[];
+		nextCursor?: string;
+	}> {
+		if (!SAFE_SERVICE_SESSION_ID_RE.test(sessionId)) {
+			throw new Error(`Invalid session ID: ${sessionId}`);
+		}
+		const service = this.activeService;
+		if (service) {
+			const limit = options.limit ?? 50;
+			const query = `/api/session/${encodeURIComponent(sessionId)}/message?limit=${limit}${
+				options.cursor ? `&cursor=${encodeURIComponent(options.cursor)}` : "&order=desc"
+			}`;
+			try {
+				const response = await this.request({
+					url: `${service.url}${query}`,
+					method: "GET",
+					headers: { Authorization: buildBasicAuthHeader(service.password) },
+					timeoutMs: this.timeoutMs,
+					agent: this.agent,
+				});
+				if (response.status >= 200 && response.status < 300) {
+					return parseV2MessagePage(response.body);
+				}
+			} catch {
+				// Fall through to CLI fallback.
+			}
+		}
+		return this.fallback.listV2SessionMessagesPage(sessionId, options);
+	}
 }
 
 export interface PathCanonicalizationOptions {
@@ -695,7 +867,7 @@ export class NoteSessionAttributionIndex {
 	private readonly maxSessions: number;
 	private readonly maxMessagePagesPerSession: number;
 	private readonly pageSize: number;
-	private readonly concurrency: number;
+	private readonly concurrency: number | undefined;
 	private readonly pathOptions: PathCanonicalizationOptions;
 	private readonly sessionCache = new Map<string, CachedSessionScan>();
 
@@ -705,7 +877,7 @@ export class NoteSessionAttributionIndex {
 		this.maxSessions = options.maxSessions ?? 50;
 		this.maxMessagePagesPerSession = options.maxMessagePagesPerSession ?? 10;
 		this.pageSize = options.pageSize ?? 50;
-		this.concurrency = options.concurrency ?? 4;
+		this.concurrency = options.concurrency;
 		this.pathOptions = {
 			platform: options.platform,
 			realpath: options.realpath,
@@ -716,9 +888,17 @@ export class NoteSessionAttributionIndex {
 		this.sessionCache.clear();
 	}
 
+	dispose(): void {
+		this.sessionCache.clear();
+		this.source.dispose?.();
+	}
+
 	async getSessionsForNote(
 		noteRelativePath: string | null,
-		options: { forceRefresh?: boolean } = {}
+		options: {
+			forceRefresh?: boolean;
+			onProgress?: (progress: NoteAttributionProgress) => void;
+		} = {}
 	): Promise<NoteAttributionResult> {
 		if (!noteRelativePath || !noteRelativePath.trim()) {
 			return { status: "no-active-note" };
@@ -797,8 +977,61 @@ export class NoteSessionAttributionIndex {
 		sessions.sort((a, b) => b.updated - a.updated || a.id.localeCompare(b.id));
 
 		const targetCanonicalPath = canonicalizeFilePath(noteRelativePath, this.vaultRoot, this.pathOptions);
-		const scanOutcomes = await mapWithConcurrency(sessions, this.concurrency, async (session) => {
-			return this.scanSession(session);
+		const concurrency = this.concurrency ?? this.source.preferredConcurrency ?? 4;
+		const progressiveEntries: NoteSessionEntry[] = [];
+		let completedCount = 0;
+
+		const buildEntry = (session: OpencodeSession, matchedEdits: NoteSessionEdit[]): NoteSessionEntry => {
+			const latestEdit = matchedEdits[0];
+			const earliestEdit = matchedEdits[matchedEdits.length - 1];
+			const rollup = summarizeSessionEdits(matchedEdits);
+			return {
+				session,
+				edits: matchedEdits,
+				latestEditAt: latestEdit.timestamp,
+				earliestEditAt: earliestEdit.timestamp,
+				totalAdditions: rollup.totalAdditions,
+				totalDeletions: rollup.totalDeletions,
+				summary: rollup.summary,
+				diffPreview: latestEdit.diffPreview,
+				diffTruncated: latestEdit.diffTruncated,
+				revertState: rollup.revertState,
+				latestMessageId: latestEdit.messageId,
+				latestToolCallId: latestEdit.toolCallId,
+			};
+		};
+
+		const sortEntries = (list: NoteSessionEntry[]): void => {
+			list.sort((a, b) => (
+				b.latestEditAt - a.latestEditAt
+				|| b.session.updated - a.session.updated
+				|| a.session.id.localeCompare(b.session.id)
+			));
+		};
+
+		const scanOutcomes = await mapWithConcurrency(sessions, concurrency, async (session) => {
+			const outcome = await this.scanSession(session);
+			completedCount += 1;
+			if (options.onProgress) {
+				let matched = false;
+				if (outcome.status === "ok") {
+					const matchedEdits = outcome.editsByFile.get(targetCanonicalPath);
+					if (matchedEdits && matchedEdits.length > 0) {
+						progressiveEntries.push(buildEntry(session, matchedEdits));
+						sortEntries(progressiveEntries);
+						matched = true;
+					}
+				}
+				if (matched || completedCount === 1 || completedCount % 8 === 0 || completedCount === sessions.length) {
+					options.onProgress({
+						notePath: noteRelativePath,
+						entries: [...progressiveEntries],
+						scannedSessions: completedCount,
+						totalSessions: sessions.length,
+					});
+				}
+			}
+			return outcome;
 		});
 
 		const entries: NoteSessionEntry[] = [];
@@ -820,24 +1053,7 @@ export class NoteSessionAttributionIndex {
 			const matchedEdits = outcome.editsByFile.get(targetCanonicalPath);
 			if (!matchedEdits || matchedEdits.length === 0) continue;
 
-			const latestEdit = matchedEdits[0];
-			const earliestEdit = matchedEdits[matchedEdits.length - 1];
-			const rollup = summarizeSessionEdits(matchedEdits);
-
-			entries.push({
-				session,
-				edits: matchedEdits,
-				latestEditAt: latestEdit.timestamp,
-				earliestEditAt: earliestEdit.timestamp,
-				totalAdditions: rollup.totalAdditions,
-				totalDeletions: rollup.totalDeletions,
-				summary: rollup.summary,
-				diffPreview: latestEdit.diffPreview,
-				diffTruncated: latestEdit.diffTruncated,
-				revertState: rollup.revertState,
-				latestMessageId: latestEdit.messageId,
-				latestToolCallId: latestEdit.toolCallId,
-			});
+			entries.push(buildEntry(session, matchedEdits));
 		}
 
 		if (sessions.length > 0 && failedSessionCount === sessions.length) {
@@ -849,11 +1065,7 @@ export class NoteSessionAttributionIndex {
 			};
 		}
 
-		entries.sort((a, b) => (
-			b.latestEditAt - a.latestEditAt
-			|| b.session.updated - a.session.updated
-			|| a.session.id.localeCompare(b.session.id)
-		));
+		sortEntries(entries);
 
 		const incompleteReasons: string[] = [];
 		if (sessionListTruncated) {

@@ -82,7 +82,6 @@ describe('ViewCoordinator', () => {
 		const workspace = createMockWorkspace();
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
 			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
 		});
 
 		await coordinator.activateTerminalView();
@@ -98,7 +97,6 @@ describe('ViewCoordinator', () => {
 
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
 			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
 		});
 
 		await coordinator.activateTerminalView();
@@ -108,25 +106,11 @@ describe('ViewCoordinator', () => {
 		expect(existingLeaf.view.focusTerminal).toHaveBeenCalledOnce();
 	});
 
-	it('should activate conversation view', async () => {
-		const workspace = createMockWorkspace();
-		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
-			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
-		});
-
-		await coordinator.activateConversationView();
-
-		expect(workspace.getRightLeaf).toHaveBeenCalledWith(false);
-		expect(workspace.revealLeaf).toHaveBeenCalled();
-	});
-
 	it('should toggle sidebar when not collapsed', async () => {
 		const workspace = createMockWorkspace();
 		workspace.rightSplit.collapsed = false;
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
 			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
 		});
 
 		await coordinator.toggleTerminalSidebar();
@@ -139,7 +123,6 @@ describe('ViewCoordinator', () => {
 		workspace.rightSplit.collapsed = true;
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
 			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
 		});
 
 		await coordinator.toggleTerminalSidebar();
@@ -155,7 +138,6 @@ describe('ViewCoordinator', () => {
 
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
 			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
 		});
 
 		const restartFn = vi.fn();
@@ -169,19 +151,19 @@ describe('ViewCoordinator', () => {
 	it('closes every OpenCode terminal leaf without touching other views', async () => {
 		const firstTerminal = { ...createMockLeaf('terminal-1'), type: 'opencode-terminal' };
 		const secondTerminal = { ...createMockLeaf('terminal-2'), type: 'opencode-terminal' };
-		const conversation = { ...createMockLeaf('conversation'), type: 'opencode-conversations' };
+		const noteSessions = { ...createMockLeaf('note-sessions'), type: 'opencode-note-sessions' };
 		const workspace = createMockWorkspace();
-		workspace._leaves.push(firstTerminal, secondTerminal, conversation);
+		workspace._leaves.push(firstTerminal, secondTerminal, noteSessions);
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
 			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
+			noteSessionsViewType: 'opencode-note-sessions',
 		});
 
 		await coordinator.closeTerminal();
 
 		expect(firstTerminal.detach).toHaveBeenCalledOnce();
 		expect(secondTerminal.detach).toHaveBeenCalledOnce();
-		expect(conversation.detach).not.toHaveBeenCalled();
+		expect(noteSessions.detach).not.toHaveBeenCalled();
 	});
 	it('focuses only after the requested terminal has finished being revealed', async () => {
 		const workspace = createMockWorkspace();
@@ -190,7 +172,7 @@ describe('ViewCoordinator', () => {
 		let finishReveal!: () => void;
 		workspace.revealLeaf.mockReturnValue(new Promise<void>(resolve => { finishReveal = resolve; }));
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
-			terminalViewType: 'opencode-terminal', conversationViewType: 'opencode-conversations',
+			terminalViewType: 'opencode-terminal',
 		});
 
 		const opening = coordinator.activateTerminalView();
@@ -200,21 +182,22 @@ describe('ViewCoordinator', () => {
 		expect(terminal.view.focusTerminal).toHaveBeenCalledOnce();
 	});
 
-	it('focuses an expanded terminal but never a collapsed terminal or conversation', async () => {
+	it('focuses an expanded terminal but never a collapsed terminal or note sessions panel', async () => {
 		const workspace = createMockWorkspace();
 		const terminal = { ...createMockLeaf('terminal'), type: 'opencode-terminal' };
-		const conversation = { ...createMockLeaf('conversation'), type: 'opencode-conversations' };
-		workspace._leaves.push(terminal, conversation);
+		const noteSessions = { ...createMockLeaf('note-sessions'), type: 'opencode-note-sessions' };
+		workspace._leaves.push(terminal, noteSessions);
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
-			terminalViewType: 'opencode-terminal', conversationViewType: 'opencode-conversations',
+			terminalViewType: 'opencode-terminal',
+			noteSessionsViewType: 'opencode-note-sessions',
 		});
 		await coordinator.toggleTerminalSidebar();
 		expect(terminal.view.focusTerminal).not.toHaveBeenCalled();
 		workspace.rightSplit.collapsed = true;
 		await coordinator.toggleTerminalSidebar();
 		expect(terminal.view.focusTerminal).toHaveBeenCalledOnce();
-		await coordinator.activateConversationView();
-		expect(conversation.view.focusTerminal).not.toHaveBeenCalled();
+		await coordinator.activateNoteSessionsView();
+		expect(noteSessions.view.focusTerminal).not.toHaveBeenCalled();
 	});
 
 	it('never reveals or focuses again when a slow restart finishes', async () => {
@@ -222,7 +205,7 @@ describe('ViewCoordinator', () => {
 		const terminal = { ...createMockLeaf('terminal'), type: 'opencode-terminal' };
 		workspace._leaves.push(terminal);
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
-			terminalViewType: 'opencode-terminal', conversationViewType: 'opencode-conversations',
+			terminalViewType: 'opencode-terminal',
 		});
 		let finishRestart!: () => void;
 		const restart = vi.fn(() => new Promise<void>(resolve => { finishRestart = resolve; }));
@@ -244,7 +227,7 @@ describe('ViewCoordinator', () => {
 		workspace.activeLeaf = editor;
 		workspace._leaves.push(terminal);
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
-			terminalViewType: 'opencode-terminal', conversationViewType: 'opencode-conversations',
+			terminalViewType: 'opencode-terminal',
 		});
 		await coordinator.activateTerminalView();
 		expect(workspace.setActiveLeaf).toHaveBeenCalledWith(terminal, { focus: true });
@@ -258,7 +241,7 @@ describe('ViewCoordinator', () => {
 		let finishReveal!: () => void;
 		workspace.revealLeaf.mockReturnValue(new Promise<void>(resolve => { finishReveal = resolve; }));
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
-			terminalViewType: 'opencode-terminal', conversationViewType: 'opencode-conversations',
+			terminalViewType: 'opencode-terminal',
 		});
 		const opening = coordinator.activateTerminalView();
 		if (change === 'note') workspace.activeLeaf = createMockLeaf('note');
@@ -275,7 +258,6 @@ describe('ViewCoordinator', () => {
 		const workspace = createMockWorkspace();
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
 			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
 			webViewType: 'opencode-web',
 		});
 
@@ -298,7 +280,6 @@ describe('ViewCoordinator', () => {
 		const workspace = createMockWorkspace();
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
 			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
 			webViewType: 'opencode-web',
 		});
 
@@ -321,7 +302,6 @@ describe('ViewCoordinator', () => {
 		workspace.rightSplit.collapsed = true;
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
 			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
 			webViewType: 'opencode-web',
 		});
 
@@ -337,7 +317,6 @@ describe('ViewCoordinator', () => {
 		workspace.rightSplit.collapsed = true;
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
 			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
 			webViewType: 'opencode-web',
 		});
 
@@ -351,7 +330,6 @@ describe('ViewCoordinator', () => {
 		const workspace = createMockWorkspace();
 		const coordinator = new ViewCoordinator(workspace as unknown as Workspace, {
 			terminalViewType: 'opencode-terminal',
-			conversationViewType: 'opencode-conversations',
 			noteSessionsViewType: 'opencode-note-sessions',
 		});
 

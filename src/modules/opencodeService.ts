@@ -60,6 +60,7 @@ export type LoopbackRequestFn = (options: {
 	headers?: Record<string, string>;
 	body?: string;
 	timeoutMs?: number;
+	agent?: http.Agent;
 }) => Promise<LoopbackHttpResponse>;
 
 export interface ServiceDiscoveryOptions {
@@ -200,6 +201,7 @@ export function loopbackHttpRequest(options: {
 	headers?: Record<string, string>;
 	body?: string;
 	timeoutMs?: number;
+	agent?: http.Agent;
 }): Promise<LoopbackHttpResponse> {
 	return new Promise((resolve, reject) => {
 		let parsed: URL;
@@ -224,6 +226,7 @@ export function loopbackHttpRequest(options: {
 			path: `${parsed.pathname}${parsed.search}`,
 			method: options.method ?? "GET",
 			headers,
+			agent: options.agent,
 		}, (res) => {
 			const chunks: Buffer[] = [];
 			res.on("data", (chunk: Buffer | string) => {
