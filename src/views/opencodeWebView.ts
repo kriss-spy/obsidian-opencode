@@ -157,6 +157,7 @@ export class OpencodeWebView extends ItemView {
 			sessionId,
 			theme: this.isDarkTheme() ? "dark" : "light",
 			sidebarClosed: this.isInSidebar(),
+			authToken: this.activeService.password,
 		});
 		try {
 			await this.guest.loadURL(url);

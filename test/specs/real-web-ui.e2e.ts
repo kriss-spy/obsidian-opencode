@@ -24,7 +24,7 @@ async function webSnapshot() {
 	return browser.execute(async () => {
 		const leaf = (window as any).app.workspace.getLeavesOfType("opencode-web")[0];
 		const view = leaf?.view, guest = view?.guest;
-		let page: { canvas: boolean; prompt: boolean; text: string } | null = null;
+		let page: { canvas: boolean; prompt: boolean; authPersisted: boolean; text: string } | null = null;
 		let url = "";
 		if (guest) {
 			try {
@@ -32,6 +32,10 @@ async function webSnapshot() {
 				page = await guest.executeJavaScript(`({
 					canvas: !!document.querySelector('canvas')?.width,
 					prompt: !!document.querySelector('[role="form"][aria-label="Prompt"]'),
+					authPersisted: Boolean(
+						window.localStorage?.getItem('opencode-rune.signin')
+						|| window.sessionStorage?.getItem('opencode-rune.session-token')
+					),
 					text: document.body.innerText.slice(0, 12000)
 				})`);
 			} catch { /* Guest can be between documents during boot. */ }
@@ -170,6 +174,11 @@ describe("Real OpenCode Rune web UI", function () {
 		await browser.executeObsidianCommand("opencode:open-web-ui");
 		await waitForRune(sessionId);
 		expect((await webSnapshot()).serviceVersion).toBe(service!.version);
+		// Rune strips #token= on boot and persists it once initial API auth confirms.
+		// Reloading before persistence settles discards the unconfirmed hash token.
+		await browser.waitUntil(async () => (await webSnapshot()).page?.authPersisted === true, {
+			timeout: 30_000, timeoutMsg: "Real Rune did not persist its verified auth token before reload",
+		});
 		await browser.execute(() => {
 			const guest = (window as any).app.workspace.getLeavesOfType("opencode-web")[0].view.guest;
 			(window as any).__realRuneReloaded = false;

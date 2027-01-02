@@ -25295,7 +25295,8 @@ var OpencodeWebView = class _OpencodeWebView extends import_obsidian6.ItemView {
       baseUrl: this.activeService.url,
       sessionId,
       theme: this.isDarkTheme() ? "dark" : "light",
-      sidebarClosed: this.isInSidebar()
+      sidebarClosed: this.isInSidebar(),
+      authToken: this.activeService.password
     });
     try {
       await this.guest.loadURL(url);
