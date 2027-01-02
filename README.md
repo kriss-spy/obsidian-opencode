@@ -1,8 +1,12 @@
 # Obsidian OpenCode
 
-A plugin that embeds the OpenCode CLI directly into Obsidian. Browse conversation history and resume work without leaving your vault.
+A plugin that embeds the OpenCode CLI and Rune web UI directly into Obsidian. Inspect per-note session history and resume work without leaving your vault.
 
 ## Demo
+
+Use the Rune web UI and terminal side by side:
+
+![OpenCode Rune web UI and terminal displaying the same conversation side by side in Obsidian](docs/assets/obsidian-opencode-rune-and-terminal.png)
 
 Work with vault notes and OpenCode side by side:
 

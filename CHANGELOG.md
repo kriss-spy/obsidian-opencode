@@ -7,10 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2027-01-02
+
 ### Added
 
-- Add an opt-in **Enable rune GUI plugin** setting for OpenCode v2.7+ that registers a local plain-JS `./gui-experimental` plugin in `.opencode/opencode.json` over an authenticated localhost HTTP bridge—routing clickable Markdown links and Rune `.md` file viewer opens directly to Obsidian, attaching native Rune composer file/line cards and partial-line quote cards on drag-and-drop and active-line references, and enabling **Edit composer draft in Obsidian** with wikilink/heading section resolution in Rune web UI (#102; #80 remains open for terminal `$EDITOR` support and full test coverage).
+- Add an opt-in **Enable rune GUI plugin** setting for OpenCode v2.7+ that registers a local plain-JS `./gui-experimental` plugin in `.opencode/opencode.json` over an authenticated localhost HTTP bridge—routing clickable Markdown links and Rune `.md` file viewer opens directly to Obsidian, attaching native Rune composer file/line cards and partial-line quote cards on drag-and-drop and active-line references, and enabling **Edit composer draft in Obsidian** with `[[note#Heading]]` section resolution in Rune web UI (#102; #80 remains open for terminal `$EDITOR` support and additional test coverage).
 - Preserve exact selected text for partial-line selections in **Add active line or selection**, attaching a native Rune quote card when the GUI plugin is connected or appending the quoted snippet in stock/fallback text.
+- Add a status-bar **Sessions that changed this note** panel showing OpenCode sessions with recorded edits to the active note, with direct loopback HTTP scanning, progressive results, diff previews, revert status, and click-to-open in Rune web UI or terminal (#76).
+- Show a welcome message on first use and bundled release notes after updates. Turn off **Show release notes** in OpenCode settings to skip the popup.
+- Wire mandatory real OpenCode Rune web UI verification (`test:obsidian:real-web`) into hosted Linux, Windows, and macOS compatibility CI (#73).
+
+### Fixed
+
+- Preserve the Rune web UI auth token when navigating an open web view directly to another session.
+
+### Changed
+
+- Update runtime `ws` dependency to `8.23.4`.
+
+### Removed
+
+- Remove the separate **OpenCode conversations** panel, ribbon icon, and command in favor of OpenCode's built-in session search.
 
 ## [2.6.0-beta.1] - 2027-01-02
 
